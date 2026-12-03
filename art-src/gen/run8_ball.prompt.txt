@@ -1,0 +1,42 @@
+Generated with built-in image_gen. Final PNG dimensioned and registered to 512px cells with local grounded contact y=470.
+
+Use case: stylized-concept. Create a production game animation PNG sprite sheet, exactly 2048x1024 pixels, transparent RGBA background.
+Reference images 1 and 2 are exact dog identity, palette and drawing style references; reference 3 is the character model turnaround, particularly the strict side profile. Redraw this exact cream golden retriever in a strict orthographic SIDE VIEW facing RIGHT in every frame. Same head and adult dog proportions, soft hand-inked brown outline, flat cream and warm tan fur shading, navy blue harness with dark buckles and round gold chest tag. A lime-yellow tennis ball with pale curved seams stays firmly gripped in his mouth in ALL EIGHT frames. One visible near-side eye, no three-quarter camera.
+LAYOUT: 4 equal columns x 2 equal rows, eight invisible 512x512 cells. Reading order left to right then top to bottom. Exactly ONE complete dog per cell. Preserve identical anatomical scale, head size, torso length and limb lengths across frames (do NOT enlarge compressed poses to fill cells). Each dog centered on its cell, whole tail, nose and paws within its own cell, generous clear separation. Invisible ground contact baseline at local y=470 in BOTH rows (global y=470 and 982); planted feet touch this baseline. Airborne feet are above this baseline. Natural small vertical body bounce, stable horizontal body registration.
+ANIMATION: complete seamless 8-frame running GALLOP cycle, not eight unrelated poses. Each frame shows the following EXACT successive phase:
+1 top-left: gathered suspension, all four legs bunched under body, back arched.
+2 top second: hind legs push off the baseline backward, front legs lifting and reaching forward.
+3 top third: maximum extended airborne suspension; front legs stretched toward the right, hind legs stretched toward the left, long horizontal silhouette.
+4 top-right: front paws reaching downward just about to land at baseline, body long, hind legs beginning recovery.
+5 bottom-left: front paws planted at baseline supporting weight, hind legs swinging forward underneath body.
+6 bottom second: front legs passing backward under chest, hind legs reaching forward PAST the front legs, back arched.
+7 bottom third: hind paws landing at baseline AHEAD of the front paws, front legs lifting away.
+8 bottom-right: collecting toward frame 1, legs folding and bunching with subtle difference from frame 1 to close the loop.
+Show four anatomically correct legs per dog with near/far legs slightly staggered; coherent shoulders, elbows, hips, hocks, paws. Ears and feathery tail trail and bounce with the gallop. Keep the ball continuously in the mouth. Match the attached art precisely.
+TRUE transparency, actual alpha zero outside the sprites, no colored background, no fake checkerboard, no cast shadow, no floor, no ground line, no grid lines, no labels, no text, no borders.
+
+---
+
+Revise this sprite sheet, preserving exact dog character identity, cream fur, brown ink, flat shading, blue harness, gold tag, and lime tennis ball held in EVERY mouth. Preserve 4 columns and 2 rows, STRICT SIDE VIEW facing right. Target PNG 2048x1024, exactly eight invisible 512-square cells. True alpha transparency, no shadows, no lines or text.
+CORRECTIONS:
+All dogs must have identical anatomical scale, particularly same head/torso size; don't enlarge curled poses. Center each dog in its own cell with at least 18 pixels left/right margin and no cropped tail.
+Place the imaginary foot contact line at local y=470 of every cell, so row one foot contacts at global y=470 and row two at y=982. Grounded poses should touch that line; airborne poses should float above it. Keep consistent body registration and modest natural vertical bounce.
+Make this a correct gallop. Four legs, with clear distinction of forelegs attached to chest on RIGHT and hind legs attached to pelvis on LEFT.
+Frame 1 (top left): airborne gathered pose, arched back, all four legs bunched under belly.
+Frame 2 (top second): hind paws at ground y470 pushing rearward toward LEFT, front paws lifted forward.
+Frame 3 (top third): airborne full horizontal extension, forelegs reach RIGHT, rear legs stretch LEFT.
+Frame 4 (top right): front paws reaching down just before contact, back legs still trailing/recovering; long body.
+Frame 5 (bottom left): forepaws firmly planted at ground y982; BOTH HIND LEGS swing FORWARD under belly, hind paws to the RIGHT of hips, approaching the planted front legs, not curled backward behind rump.
+Frame 6 (bottom second): arched back; forelegs sweep BACKWARD toward LEFT under chest, HIND legs reach FORWARD toward RIGHT under belly and PAST the forefeet, legs crossing in silhouette; rear paws are in front of forepaws.
+Frame 7 (bottom third): HIND paws planted at ground y982 FORWARD of pelvis and AHEAD (to RIGHT) of the lifted forepaws. The hind leg anatomy angles down and forward to the RIGHT. Front legs bend and lift toward chest. This must not look like standing or takeoff with rear feet behind the dog.
+Frame 8 (bottom right): collect toward gathered frame 1 with four feet folded under body, ensuring smooth 8-to-1 transition.
+Ears and tail animate naturally. Preserve consistent head, mouth and ball sizes. Invisible equal square cells, generous transparent gutters, no background, no checker pattern, no border.
+
+---
+
+Edit this transparent 8-frame dog sprite sheet. Keep every head, ball, coat color, harness, illustration style and 4x2 layout exactly. Focus ONLY on hind-leg recovery in BOTTOM ROW first, second and third cells. The previous result did not move the hind paws forward far enough. Redraw these legs substantially:
+Bottom-left: forelegs planted vertically below shoulders, hind thighs swing FORWARD (toward image RIGHT); hind paws tuck under belly at the level of the front ankles, behind the planted forepaws.
+Bottom second: forelegs angle BACK toward LEFT under chest. Both hind legs extend diagonally FORWARD and DOWN toward RIGHT, underneath belly and past the backward-angled front legs. Near hind foot is the RIGHTMOST foot. Show crossing fore/hind legs clearly. Back arched.
+Bottom third: hind legs reaching diagonally FORWARD from rump on LEFT to grounded hind feet on RIGHT, directly beneath chest and clearly ahead of lifted front paws. Front legs lifted backward, folded under chest. This is the rear-foot landing phase, not a sitting pose and not a rearward push off. Rear legs must angle down-right, never down-left.
+Keep the other five cells as they are. Entire dog isolated and within each cell, matching anatomical size. Transparent background real alpha. No ground/shadows/text/grid.
+Output exact 2048x1024 PNG; 4 columns of 512x512 cells each row. In grounded frames feet touch local y=470, global 470 top row and 982 bottom row.

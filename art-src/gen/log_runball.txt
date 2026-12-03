@@ -385,3 +385,244 @@ convert not found
 
 codex
 The first sheet has eight ball-carrying poses, but the hind-leg recovery in frames 5–7 needs correction. I’m refining those phases and the shared ground alignment.
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+from collections import Counter
+p='/Users/neha/.codex/generated_images/01a23b29-a1b0-71a3-8151-14437c123fc5/exec-a2e93220-464c-49b7-8d7a-3562563d488d.png'
+im=Image.open(p)
+print(im.size,im.mode)
+print(Counter(im.getchannel('A').getdata()).most_common(8))
+print(im.getpixel((0,0)))
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+(1774, 887) RGBA
+[(0, 790029), (253, 296314), (1, 295644), (252, 56838), (2, 22388), (251, 18198), (250, 9575), (3, 8996)]
+(0, 0, 0, 0)
+
+codex
+The recovery poses now show the hind legs moving forward beneath the body. I’m checking the alpha channel and fitting the sheet to the exact 2048×1024 grid and contact height.
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+im=Image.open('/Users/neha/.codex/generated_images/01a23b29-a1b0-71a3-8151-14437c123fc5/exec-a2e93220-464c-49b7-8d7a-3562563d488d.png')
+for r in range(2):
+ for c in range(4):
+  b=(round(c*im.width/4),round(r*im.height/2),round((c+1)*im.width/4),round((r+1)*im.height/2))
+  a=im.crop(b).getchannel('A').point(lambda x:255 if x>=128 else 0)
+  print(r*4+c+1,b,a.getbbox())
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 54ms:
+1 (0, 0, 444, 444) (32, 105, 411, 355)
+2 (444, 0, 887, 444) (16, 105, 411, 377)
+3 (887, 0, 1330, 444) (9, 105, 420, 334)
+4 (1330, 0, 1774, 444) (14, 107, 414, 376)
+5 (0, 444, 444, 887) (20, 106, 413, 377)
+6 (444, 444, 887, 887) (21, 107, 413, 377)
+7 (887, 444, 1330, 887) (29, 105, 412, 377)
+8 (1330, 444, 1774, 887) (31, 105, 412, 347)
+
+exec
+/bin/zsh -lc 'sips -z 1024 2048 /Users/neha/.codex/generated_images/01a23b29-a1b0-71a3-8151-14437c123fc5/exec-a2e93220-464c-49b7-8d7a-3562563d488d.png --out /private/tmp/run8_ball_sized.png' in /Users/neha/rio/art-src/gen
+ succeeded in 18ms:
+/Users/neha/.codex/generated_images/01a23b29-a1b0-71a3-8151-14437c123fc5/exec-a2e93220-464c-49b7-8d7a-3562563d488d.png
+  /private/tmp/run8_ball_sized.png
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+im=Image.open('/private/tmp/run8_ball_sized.png')
+for r in range(2):
+ for c in range(4):
+  a=im.crop((512*c,512*r,512*c+512,512*r+512)).getchannel('A').point(lambda v:255 if v>=128 else 0)
+  print(r*4+c+1,a.getbbox())
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+1 (37, 121, 475, 410)
+2 (19, 121, 475, 435)
+3 (10, 121, 485, 386)
+4 (16, 124, 478, 434)
+5 (23, 123, 477, 436)
+6 (25, 124, 477, 436)
+7 (34, 122, 476, 435)
+8 (35, 122, 475, 401)
+
+exec
+/bin/zsh -lc "cat > /private/tmp/align_run8.swift <<'SWIFT'
+import AppKit
+let source = NSBitmapImageRep(contentsOfFile: \"/private/tmp/run8_ball_sized.png\")"'!
+let dest = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2048, pixelsHigh: 1024, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bitmapFormat: .alphaNonpremultiplied, bytesPerRow: 2048*4, bitsPerPixel: 32)!
+let shifts = [(0,36),(9,36),(9,36),(9,36),(6,35),(5,35),(1,36),(1,35)]
+var pixel = [Int](repeating: 0, count: 4)
+memset(dest.bitmapData!, 0, dest.bytesPerRow * dest.pixelsHigh)
+for frame in 0..<8 {
+    let cx = (frame % 4)*512, cy = (frame/4)*512
+    let (dx,dy) = shifts[frame]
+    for y in 0..<512 where y+dy >= 0 && y+dy < 512 {
+        for x in 0..<512 where x+dx >= 0 && x+dx < 512 {
+            source.getPixel(&pixel, atX: cx+x, y: cy+y)
+            dest.setPixel(&pixel, atX: cx+x+dx, y: cy+y+dy)
+        }
+    }
+}
+try dest.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "/Users/neha/rio/art-src/gen/run8_ball.png"))
+SWIFT
+swift /private/tmp/align_run8.swift' in /Users/neha/rio/art-src/gen
+ exited 1 in 226ms:
+<unknown>:0: error: unable to open output file '/Users/neha/.cache/clang/ModuleCache/1SNLZCHBY6BOU/SwiftShims-3DMJL40ENYFGZ.pcm': 'Operation not permitted'
+<unknown>:0: error: could not build Objective-C module 'SwiftShims'
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+im=Image.open('/Users/neha/rio/art-src/gen/run8_ball.png')
+print('Format:',im.format,'Size:',im.size,'Mode:',im.mode,'Alpha range:',im.getchannel('A').getextrema())
+for i in range(8):
+ x,y=i%4*512,i//4*512
+ a=im.crop((x,y,x+512,y+512)).getchannel('A').point(lambda v:255 if v>=128 else 0)
+ print('Frame',i+1,'visible bounds:',a.getbbox())
+PY" in /Users/neha/rio/art-src/gen
+ exited 1 in 0ms:
+Traceback (most recent call last):
+  File "<stdin>", line 2, in <module>
+  File "/Users/neha/Library/Python/3.9/lib/python/site-packages/PIL/Image.py", line 3513, in open
+    fp = builtins.open(filename, "rb")
+FileNotFoundError: [Errno 2] No such file or directory: '/Users/neha/rio/art-src/gen/run8_ball.png'
+
+apply patch
+patch: completed
+/Users/neha/rio/art-src/gen/run8_ball.prompt.txt
+diff --git a/art-src/gen/run8_ball.prompt.txt b/art-src/gen/run8_ball.prompt.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..55d1cdb58022ce66a575330368eeeedf78078b70
+--- /dev/null
++++ b/art-src/gen/run8_ball.prompt.txt
+@@ -0,0 +1,42 @@
++Generated with built-in image_gen. Final PNG dimensioned and registered to 512px cells with local grounded contact y=470.
++
++Use case: stylized-concept. Create a production game animation PNG sprite sheet, exactly 2048x1024 pixels, transparent RGBA background.
++Reference images 1 and 2 are exact dog identity, palette and drawing style references; reference 3 is the character model turnaround, particularly the strict side profile. Redraw this exact cream golden retriever in a strict orthographic SIDE VIEW facing RIGHT in every frame. Same head and adult dog proportions, soft hand-inked brown outline, flat cream and warm tan fur shading, navy blue harness with dark buckles and round gold chest tag. A lime-yellow tennis ball with pale curved seams stays firmly gripped in his mouth in ALL EIGHT frames. One visible near-side eye, no three-quarter camera.
++LAYOUT: 4 equal columns x 2 equal rows, eight invisible 512x512 cells. Reading order left to right then top to bottom. Exactly ONE complete dog per cell. Preserve identical anatomical scale, head size, torso length and limb lengths across frames (do NOT enlarge compressed poses to fill cells). Each dog centered on its cell, whole tail, nose and paws within its own cell, generous clear separation. Invisible ground contact baseline at local y=470 in BOTH rows (global y=470 and 982); planted feet touch this baseline. Airborne feet are above this baseline. Natural small vertical body bounce, stable horizontal body registration.
++ANIMATION: complete seamless 8-frame running GALLOP cycle, not eight unrelated poses. Each frame shows the following EXACT successive phase:
++1 top-left: gathered suspension, all four legs bunched under body, back arched.
++2 top second: hind legs push off the baseline backward, front legs lifting and reaching forward.
++3 top third: maximum extended airborne suspension; front legs stretched toward the right, hind legs stretched toward the left, long horizontal silhouette.
++4 top-right: front paws reaching downward just about to land at baseline, body long, hind legs beginning recovery.
++5 bottom-left: front paws planted at baseline supporting weight, hind legs swinging forward underneath body.
++6 bottom second: front legs passing backward under chest, hind legs reaching forward PAST the front legs, back arched.
++7 bottom third: hind paws landing at baseline AHEAD of the front paws, front legs lifting away.
++8 bottom-right: collecting toward frame 1, legs folding and bunching with subtle difference from frame 1 to close the loop.
++Show four anatomically correct legs per dog with near/far legs slightly staggered; coherent shoulders, elbows, hips, hocks, paws. Ears and feathery tail trail and bounce with the gallop. Keep the ball continuously in the mouth. Match the attached art precisely.
++TRUE transparency, actual alpha zero outside the sprites, no colored background, no fake checkerboard, no cast shadow, no floor, no ground line, no grid lines, no labels, no text, no borders.
++
++---
++
++Revise this sprite sheet, preserving exact dog character identity, cream fur, brown ink, flat shading, blue harness, gold tag, and lime tennis ball held in EVERY mouth. Preserve 4 columns and 2 rows, STRICT SIDE VIEW facing right. Target PNG 2048x1024, exactly eight invisible 512-square cells. True alpha transparency, no shadows, no lines or text.
++CORRECTIONS:
++All dogs must have identical anatomical scale, particularly same head/torso size; don't enlarge curled poses. Center each dog in its own cell with at least 18 pixels left/right margin and no cropped tail.
++Place the imaginary foot contact line at local y=470 of every cell, so row one foot contacts at global y=470 and row two at y=982. Grounded poses should touch that line; airborne poses should float above it. Keep consistent body registration and modest natural vertical bounce.
++Make this a correct gallop. Four legs, with clear distinction of forelegs attached to chest on RIGHT and hind legs attached to pelvis on LEFT.
++Frame 1 (top left): airborne gathered pose, arched back, all four legs bunched under belly.
++Frame 2 (top second): hind paws at ground y470 pushing rearward toward LEFT, front paws lifted forward.
++Frame 3 (top third): airborne full horizontal extension, forelegs reach RIGHT, rear legs stretch LEFT.
++Frame 4 (top right): front paws reaching down just before contact, back legs still trailing/recovering; long body.
++Frame 5 (bottom left): forepaws firmly planted at ground y982; BOTH HIND LEGS swing FORWARD under belly, hind paws to the RIGHT of hips, approaching the planted front legs, not curled backward behind rump.
++Frame 6 (bottom second): arched back; forelegs sweep BACKWARD toward LEFT under chest, HIND legs reach FORWARD toward RIGHT under belly and PAST the forefeet, legs crossing in silhouette; rear paws are in front of forepaws.
++Frame 7 (bottom third): HIND paws planted at ground y982 FORWARD of pelvis and AHEAD (to RIGHT) of the lifted forepaws. The hind leg anatomy angles down and forward to the RIGHT. Front legs bend and lift toward chest. This must not look like standing or takeoff with rear feet behind the dog.
++Frame 8 (bottom right): collect toward gathered frame 1 with four feet folded under body, ensuring smooth 8-to-1 transition.
++Ears and tail animate naturally. Preserve consistent head, mouth and ball sizes. Invisible equal square cells, generous transparent gutters, no background, no checker pattern, no border.
++
++---
++
++Edit this transparent 8-frame dog sprite sheet. Keep every head, ball, coat color, harness, illustration style and 4x2 layout exactly. Focus ONLY on hind-leg recovery in BOTTOM ROW first, second and third cells. The previous result did not move the hind paws forward far enough. Redraw these legs substantially:
++Bottom-left: forelegs planted vertically below shoulders, hind thighs swing FORWARD (toward image RIGHT); hind paws tuck under belly at the level of the front ankles, behind the planted forepaws.
++Bottom second: forelegs angle BACK toward LEFT under chest. Both hind legs extend diagonally FORWARD and DOWN toward RIGHT, underneath belly and past the backward-angled front legs. Near hind foot is the RIGHTMOST foot. Show crossing fore/hind legs clearly. Back arched.
++Bottom third: hind legs reaching diagonally FORWARD from rump on LEFT to grounded hind feet on RIGHT, directly beneath chest and clearly ahead of lifted front paws. Front legs lifted backward, folded under chest. This is the rear-foot landing phase, not a sitting pose and not a rearward push off. Rear legs must angle down-right, never down-left.
++Keep the other five cells as they are. Entire dog isolated and within each cell, matching anatomical size. Transparent background real alpha. No ground/shadows/text/grid.
++Output exact 2048x1024 PNG; 4 columns of 512x512 cells each row. In grounded frames feet touch local y=470, global 470 top row and 982 bottom row.
+
+exec
+/bin/zsh -lc 'swift -module-cache-path /private/tmp/run8-swift-cache /private/tmp/align_run8.swift' in /Users/neha/rio/art-src/gen
+ exited 1 in 28596ms:
+/private/tmp/align_run8.swift:2:14: error: no exact matches in call to initializer 
+ 1 | import AppKit
+ 2 | let source = NSBitmapImageRep(contentsOfFile: "/private/tmp/run8_ball_sized.png")!
+   |              `- error: no exact matches in call to initializer 
+ 3 | let dest = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2048, pixelsHigh: 1024, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bitmapFormat: .alphaNonpremultiplied, bytesPerRow: 2048*4, bitsPerPixel: 32)!
+ 4 | let shifts = [(0,36),(9,36),(9,36),(9,36),(6,35),(5,35),(1,36),(1,35)]
+
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSBitmapImageRep.h:81:1: note: candidate expects value of type 'NSRect' (aka 'CGRect') for parameter #1 (got 'String')
+ 79 | @interface NSBitmapImageRep : NSImageRep <NSSecureCoding>
+ 80 | 
+ 81 | - (nullable instancetype)initWithFocusedViewRect:(NSRect)rect API_DEPRECATED("Use -[NSView cacheDisplayInRect:toBitmapImageRep:] to snapshot a view.", macos(10.0, 10.14));
+    | `- note: candidate expects value of type 'NSRect' (aka 'CGRect') for parameter #1 (got 'String')
+ 82 | 
+ 83 | - (nullable instancetype)initWithBitmapDataPlanes:(unsigned char *_Nullable *_Nullable)planes pixelsWide:(NSInteger)width pixelsHigh:(NSInteger)height bitsPerSample:(NSInteger)bps samplesPerPixel:(NSInteger)spp hasAlpha:(BOOL)alpha isPlanar:(BOOL)isPlanar colorSpaceName:(NSColorSpaceName)colorSpaceName bytesPerRow:(NSInteger)rBytes bitsPerPixel:(NSInteger)pBits;
+    :
+ 89 | 
+ 90 | + (nullable instancetype)imageRepWithData:(NSData *)data;	/* Convenience of initWithData: */
+ 91 | - (nullable instancetype)initWithData:(NSData *)data;
+    | `- note: candidate expects value of type 'Data' for parameter #1 (got 'String')
+ 92 | 
+ 93 | @property (nullable, readonly) unsigned char *bitmapData NS_RETURNS_INNER_POINTER;
+
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSImageRep.h:41:1: note: candidate '() -> NSBitmapImageRep' has 1 parameter, but context '() -> NSBitmapImageRep' has 0
+ 39 | @interface NSImageRep : NSObject <NSCopying, NSCoding>
+ 40 | 
+ 41 | - (instancetype)init NS_DESIGNATED_INITIALIZER;
+    | `- note: candidate '() -> NSBitmapImageRep' has 1 parameter, but context '() -> NSBitmapImageRep' has 0
+ 42 | - (nullable instancetype)initWithCoder:(NSCoder *)coder NS_DESIGNATED_INITIALIZER;
+    | `- note: candidate expects value of type 'NSCoder' for parameter #1 (got 'String')
+ 43 | 
+ 44 | /* Drawing methods. draw is the only primitive.  
+
+exec
+/bin/zsh -lc "sed -i '' 's@NSBitmapImageRep(contentsOfFile: \"/private/tmp/run8_ball_sized.png\")"'!@NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: "/private/tmp/run8_ball_sized.png")))!@'"' /private/tmp/align_run8.swift
+swift -module-cache-path /private/tmp/run8-swift-cache /private/tmp/align_run8.swift" in /Users/neha/rio/art-src/gen
+ succeeded in 1142ms:
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+im=Image.open('/Users/neha/rio/art-src/gen/run8_ball.png')
+print('Format:',im.format,'Size:',im.size,'Mode:',im.mode,'Alpha range:',im.getchannel('A').getextrema())
+for i in range(8):
+ x,y=i%4*512,i//4*512
+ a=im.crop((x,y,x+512,y+512)).getchannel('A').point(lambda v:255 if v>=128 else 0)
+ print('Frame',i+1,'visible bounds:',a.getbbox())
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+Format: PNG Size: (2048, 1024) Mode: RGBA Alpha range: (0, 255)
+Frame 1 visible bounds: (37, 157, 475, 446)
+Frame 2 visible bounds: (28, 157, 484, 471)
+Frame 3 visible bounds: (19, 157, 494, 422)
+Frame 4 visible bounds: (25, 160, 487, 470)
+Frame 5 visible bounds: (29, 158, 483, 471)
+Frame 6 visible bounds: (30, 159, 482, 471)
+Frame 7 visible bounds: (35, 158, 477, 471)
+Frame 8 visible bounds: (36, 157, 476, 436)
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+im=Image.open('/Users/neha/rio/art-src/gen/run8_ball.png')
+for p in [(100,100),(50,200),(200,150),(100,180),(0,0),(260,200)]:print(p,im.getpixel(p))
+print('Alpha 0 pixels:',im.getchannel('A').histogram()[0])
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+(100, 100) (0, 0, 0, 0)
+(50, 200) (64, 64, 64, 4)
+(200, 150) (255, 0, 0, 1)
+(100, 180) (105, 84, 71, 238)
+(0, 0) (0, 0, 0, 0)
+(260, 200) (0, 0, 0, 0)
+Alpha 0 pixels: 1061482
+
+codex
+Saved [run8_ball.png](/Users/neha/rio/art-src/gen/run8_ball.png) — 2048×1024 RGBA, eight 512×512 cells, with grounded paws aligned at y=470.
+
+Created using built-in image generation; [prompts](/Users/neha/rio/art-src/gen/run8_ball.prompt.txt) saved alongside it.
+tokens used
+70,940
+Saved [run8_ball.png](/Users/neha/rio/art-src/gen/run8_ball.png) — 2048×1024 RGBA, eight 512×512 cells, with grounded paws aligned at y=470.
+
+Created using built-in image generation; [prompts](/Users/neha/rio/art-src/gen/run8_ball.prompt.txt) saved alongside it.

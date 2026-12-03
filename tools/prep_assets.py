@@ -10,7 +10,7 @@ SHEETS = {
   'Four golden retriever gallop keyframes.png': (2, 2, ['brace', 'run_extend', 'brace_ball', 'run_extend_ball']),
   'Playful golden retriever sprite sheet.png': (2, 2, ['sit_goofy', None, 'run_leap_ball', 'lie_wag']),
   'Mischievous golden retriever action sprites.png': (2, 2, ['pillow_bite', 'pillow_pull', 'stand_up', 'tug_back']),
-  'Ivory golden retriever pose sheet.png': (2, 2, ['sleep', 'hop', 'leash_sit', 'playbow']),
+  'Ivory golden retriever pose sheet.png': (2, 2, ['sleep', None, 'leash_sit', None]),
   'Ivory Retriever Six-View Turnaround.png': (2, 3, ['turn_front', 'turn_qfront', 'turn_side', 'turn_qback', 'turn_back', 'turn_side_l']),
 }
 def clean(im):

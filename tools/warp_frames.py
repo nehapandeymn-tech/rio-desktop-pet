@@ -53,7 +53,6 @@ anims = {
   'sit_goofy': render('sit_goofy', {'pant': {'n': 24, 'pant': SIT_PANT, 'pant_cycles': 3, 'tail': SIT_TAIL, 'wag_cycles': 2}, 'wag': {'n': 12, 'tail': SIT_TAIL}}),
   'lie_wag': render('lie_wag', {'pant': {'n': 24, 'pant': LIE_PANT, 'pant_cycles': 3, 'tail': LIE_TAIL, 'wag_cycles': 2}, 'wag': {'n': 12, 'tail': LIE_TAIL}}),
   'turn_side': render('turn_side', {'wag': {'n': 12, 'tail': SIDE_TAIL}}),
-  'playbow': render('playbow', {'wag': {'n': 12, 'tail': BOW_TAIL}}),
   'brace': render('brace', {'wag': {'n': 12, 'tail': BRACE_TAIL}}),
   'brace_ball': render('brace_ball', {'wag': {'n': 12, 'tail': BRACE_TAIL}}),
 }

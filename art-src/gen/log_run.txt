@@ -404,3 +404,168 @@ drwxr-xr-x@ 14 neha  staff     448 Dec  3 14:42 .turn_side_work
 codex
 The first sheet has all eight poses and real transparency. I’m refining the hind-leg crossover and landing frames, then checking the cell alignment and exact output size.
 
+exec
+/bin/zsh -lc "command -v magick; command -v convert; sips -g pixelWidth -g pixelHeight -g hasAlpha /Users/neha/.codex/generated_images/01a23b29-a1b0-7d20-ab0d-af70e99ddeed/exec-28a5802c-e576-4345-99b3-dc1f5dd8bdd8.png; python -c 'from PIL import Image; im=Image.open(\"/Users/neha/.codex/generated_images/01a23b29-a1b0-7d20-ab0d-af70e99ddeed/exec-28a5802c-e576-4345-99b3-dc1f5dd8bdd8.png\"); print(im.mode,im.size,im.getextrema()); print([im.crop((round(c*im.width/4),round(r*im.height/2),round((c+1)*im.width/4),round((r+1)*im.height/2))).getbbox() for r in range(2) for c in range(4)])'" in /Users/neha/rio/art-src/gen
+ exited 127 in 2ms:
+/Users/neha/.codex/generated_images/01a23b29-a1b0-7d20-ab0d-af70e99ddeed/exec-28a5802c-e576-4345-99b3-dc1f5dd8bdd8.png
+  pixelWidth: 1774
+  pixelHeight: 887
+  hasAlpha: yes
+zsh:1: command not found: python
+
+exec
+/bin/zsh -lc "python3 -c 'from PIL import Image; im=Image.open(\"/Users/neha/.codex/generated_images/01a23b29-a1b0-7d20-ab0d-af70e99ddeed/exec-28a5802c-e576-4345-99b3-dc1f5dd8bdd8.png\"); print(im.mode,im.size,im.getextrema()); print([im.crop((round(c*im.width/4),round(r*im.height/2),round((c+1)*im.width/4),round((r+1)*im.height/2))).getbbox() for r in range(2) for c in range(4)])'" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+RGBA (1774, 887) ((0, 255), (0, 255), (0, 255), (0, 255))
+[(29, 21, 427, 444), (0, 19, 443, 444), (0, 15, 443, 444), (0, 35, 428, 444), (17, 0, 436, 443), (4, 0, 443, 443), (0, 0, 438, 443), (24, 0, 416, 403)]
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+im=Image.open('/Users/neha/.codex/generated_images/01a23b29-a1b0-7d20-ab0d-af70e99ddeed/exec-28a5802c-e576-4345-99b3-dc1f5dd8bdd8.png')
+for r in range(2):
+ for c in range(4):
+  cell=im.crop((round(c*im.width/4),round(r*im.height/2),round((c+1)*im.width/4),round((r+1)*im.height/2)))
+  print(r*4+c+1,cell.getchannel('A').point(lambda x: 255 if x>128 else 0).getbbox())
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+1 (33, 82, 405, 342)
+2 (14, 84, 443, 388)
+3 (0, 97, 435, 337)
+4 (9, 109, 424, 388)
+5 (20, 104, 426, 391)
+6 (9, 107, 419, 391)
+7 (21, 95, 413, 391)
+8 (34, 84, 413, 338)
+
+codex
+The revised sheet now has the leg crossover. I’m fitting the artwork into the exact 512×512 cells and aligning the contact poses to y=470 while preserving the alpha channel.
+
+exec
+/bin/zsh -lc 'mkdir -p .run8_work
+sips -z 1024 2048 /Users/neha/.codex/generated_images/01a23b29-a1b0-7d20-ab0d-af70e99ddeed/exec-28a5802c-e576-4345-99b3-dc1f5dd8bdd8.png --out .run8_work/sized.png' in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+/Users/neha/.codex/generated_images/01a23b29-a1b0-7d20-ab0d-af70e99ddeed/exec-28a5802c-e576-4345-99b3-dc1f5dd8bdd8.png
+  /Users/neha/rio/art-src/gen/.run8_work/sized.png
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+from pathlib import Path
+src=Image.open('/Users/neha/.codex/generated_images/01a23b29-a1b0-7d20-ab0d-af70e99ddeed/exec-28a5802c-e576-4345-99b3-dc1f5dd8bdd8.png').convert('RGBA')
+out=Image.new('RGBA',(2048,1024))
+# Uniform export scale: preserve the anatomical scale between poses.
+scale=1.08
+bottoms=[425,470,400,465,470,470,470,425]
+for i in range(8):
+ r,c=divmod(i,4)
+ cell=src.crop((round(c*src.width/4),round(r*src.height/2),round((c+1)*src.width/4),round((r+1)*src.height/2)))
+ core=cell.getchannel('A').point(lambda a:255 if a>128 else 0).getbbox()
+ l,t,rr,b=core
+ crop=cell.crop((max(0,l-2),max(0,t-2),min(cell.width,rr+2),min(cell.height,b+2)))
+ crop=crop.resize((round(crop.width*scale),round(crop.height*scale)),Image.Resampling.LANCZOS)
+ core2=crop.getchannel('A').point(lambda a:255 if a>128 else 0).getbbox()
+ x=c*512+round((512-crop.width)/2)
+ y=r*512+bottoms[i]-(core2[3]-1)
+ out.alpha_composite(crop,(x,y))
+out.save('run8.png')
+assert out.size==(2048,1024) and out.mode=='RGBA'
+print('Saved run8.png:',out.size,out.mode)
+print('Transparent pixels:',sum(v==0 for v in out.getchannel('A').getdata()))
+for i in range(8):
+ r,c=divmod(i,4)
+ a=out.crop((c*512,r*512,(c+1)*512,(r+1)*512)).getchannel('A')
+ box=a.point(lambda v:255 if v>128 else 0).getbbox()
+ print('Frame',i+1,'visible bounds',box,'contact/bottom',box[3]-1)
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 80ms:
+Saved run8.png: (2048, 1024) RGBA
+Transparent pixels: 1509695
+Frame 1 visible bounds (55, 145, 457, 426) contact/bottom 425
+Frame 2 visible bounds (26, 142, 489, 471) contact/bottom 470
+Frame 3 visible bounds (20, 141, 490, 401) contact/bottom 400
+Frame 4 visible bounds (32, 164, 480, 466) contact/bottom 465
+Frame 5 visible bounds (37, 161, 475, 471) contact/bottom 470
+Frame 6 visible bounds (34, 164, 477, 471) contact/bottom 470
+Frame 7 visible bounds (44, 153, 468, 471) contact/bottom 470
+Frame 8 visible bounds (51, 151, 461, 426) contact/bottom 425
+
+apply patch
+patch: completed
+/Users/neha/rio/art-src/gen/.run8_work/prompt.txt
+diff --git a/art-src/gen/.run8_work/prompt.txt b/art-src/gen/.run8_work/prompt.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..58cf2e17f0222641bd72ecf87413826bf1f38b42
+--- /dev/null
++++ b/art-src/gen/.run8_work/prompt.txt
+@@ -0,0 +1,16 @@
++Use case: illustration-story. Create ONE production PNG game sprite sheet, exactly 2048x1024 pixels, true transparent RGBA background. Invisible regular grid of 4 columns x 2 rows; exactly eight 512x512 cells, ONE complete dog in each cell, no labels, no border. Read frames left to right then top to bottom.
++Reference images are identity/style references: match EXACT cream golden retriever from all three provided references, especially strict right-facing side profile from turnaround. Same adult proportions, same head and muzzle, cream fur, soft hand-inked warm brown outline and flat layered cream/tan fur shading; same navy-blue harness with black fittings and round gold chest tag. Open happy mouth and tongue slightly out in EVERY frame. NO tennis ball anywhere.
++Camera locked at strict orthographic SIDE view facing RIGHT in all eight frames; no three-quarter views, no foreshortening or perspective change. Same anatomical scale, head size, torso length, leg length, harness design and dog identity throughout. Only pose changes. Dog centered around same torso pivot within every cell, with ample transparent margin so all paws and tails fit. Maximum extended silhouette about 470 pixels wide. Constant invisible ground y=470 within each 512x512 cell (global y=470 in upper row and y=982 in lower row); grounded paws must touch precisely this baseline. Natural small vertical body bounce permitted, airborne feet above baseline. Do not normalize each silhouette to equal bounding width, because tucked poses naturally have smaller extents.
++Make a coherent seamless eight-frame GALLOP animation, eight DISTINCT consecutive phases, not a set of unrelated jumping poses. Maintain anatomically coherent four legs, near and far legs visibly offset slightly. Exact order:
++1 top-left: gathered suspension, all four legs bunched under body, spine arched.
++2 top-second: hind legs pushing off at baseline, front legs lifting forward, body beginning to lengthen.
++3 top-third: full extension airborne, both forelegs reaching far forward RIGHT and both hind legs stretched back LEFT, long body.
++4 top-right: forepaws reaching down about to land just above baseline, body long, hindlegs trailing.
++5 bottom-left: front paws PLANTED at baseline supporting chest, hindlegs swinging forward under belly.
++6 bottom-second: forelegs passing backward under chest, hindlegs reaching forward PAST them under body, back arched.
++7 bottom-third: hind paws landing at baseline ahead of front paws, front legs lifting off, body gathering.
++8 bottom-right: collecting toward frame 1, all legs curling back under body, smooth transition back to first frame without a discontinuity.
++Ears and tail follow through and bounce naturally through the sequence with subtle continuous changes. Preserve each reference's richly shaped fluffy fur and appealing expression. Keep head in right-facing profile. No ball, no extra objects, no shadow, no floor, no ground line, no text, no border, no checkerboard pixels, no colored fringe, no background. Genuine alpha transparency outside all eight dogs. Output exactly 2048x1024.
++REVISION of generated sheet (first attached image). Preserve its eight-cell layout, character identity, art and all successful poses. Critical corrections: frame 6 (bottom row second cell) must have HIND legs swung far FORWARD toward the right under belly, hind paws in front of forepaws; forelegs angle BACKWARD left from chest, an unmistakable leg crossover. Frame 7 (bottom row third cell) must have hind legs bent/reaching forward under belly with hind PAWS landing far forward toward chest at ground y=470; both front legs lifted off ground and curled back. Current rear feet are too far back in these frames. This is a gallop, not alternating standing crouches. Keep all four legs anatomically attached at correct shoulder/hip.
++Camera correction all cells: STRICT side profile of dog as shown in top-right of turnaround reference: one visible eye, profile muzzle, no chest front facing viewer. Keep adult dog's reference proportions rather than shortening into puppy.
++Registration: each cell exactly 512x512. All grounded feet in frames 2,5,6,7 must reach local y470, and no pixel below y470. In frame4 front toes approach y465. Airborne gathered frames 1,8 feet around y425. Extended airborne frame3 feet around y400. Consistent head size/body scale. Generous transparent margins inside cells. True transparency, no colored edge artifacts. EXACT final canvas 2048x1024 pixels.
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+import scipy
+print(scipy.__version__)
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+1.13.1
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+import numpy as np
+from scipy import ndimage as ndi
+src=Image.open('/Users/neha/.codex/generated_images/01a23b29-a1b0-7d20-ab0d-af70e99ddeed/exec-28a5802c-e576-4345-99b3-dc1f5dd8bdd8.png').convert('RGBA')
+a=np.array(src)
+labels,n=ndi.label(a[:,:,3]>16)
+areas=np.bincount(labels.ravel()); areas[0]=0
+ids=np.argsort(areas)[-8:]
+items=[]
+for label in ids:
+ mask=labels==label
+ ys,xs=np.where(mask)
+ items.append((int(ys.mean()//(src.height/2)),float(xs.mean()),label,(xs.min(),ys.min(),xs.max()+1,ys.max()+1)))
+items.sort()
+print([(round(x),tuple(map(int,b)),int(areas[k])) for _,x,k,b in items])
+out=Image.new('RGBA',(2048,1024))
+for i,(_,_,k,b) in enumerate(items):
+ l,t,r,bt=b
+ l=max(0,l-3);t=max(0,t-3);r=min(src.width,r+3);bt=min(src.height,bt+3)
+ part=a[t:bt,l:r].copy()
+ support=ndi.binary_dilation(labels[t:bt,l:r]==k,iterations=2)
+ part[:,:,3]*=support.astype('uint8')
+ crop=Image.fromarray(part).resize((round((r-l)*1.06),round((bt-t)*1.06)),Image.Resampling.LANCZOS)
+ core=crop.getchannel('A').point(lambda v:255 if v>128 else 0).getbbox()
+ row,col=divmod(i,4)
+ bottom=[425,470,400,465,470,470,470,425][i]
+ out.alpha_composite(crop,(col*512+(512-crop.width)//2,row*512+bottom-(core[3]-1)))
+out.save('run8.png')
+print('Verified',out.size,out.mode,'alpha extrema',out.getchannel('A').getextrema())
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 446ms:
+[(224, (32, 81, 406, 343), 54182), (652, (456, 83, 851, 389), 58059), (1107, (881, 96, 1323, 338), 53472), (1561, (1338, 108, 1754, 389), 59978), (233, (20, 547, 427, 836), 59802), (660, (452, 550, 864, 836), 59239), (1109, (907, 539, 1301, 835), 58147), (1560, (1363, 528, 1744, 783), 54636)]
+Verified (2048, 1024) RGBA alpha extrema (0, 255)
+
+codex
+Saved [run8.png](/Users/neha/rio/art-src/gen/run8.png) — 2048×1024, eight 512×512 cells, true alpha transparency.
+
+Created with built-in image generation; [prompt saved here](/Users/neha/rio/art-src/gen/.run8_work/prompt.txt).
+tokens used
+51,902
+Saved [run8.png](/Users/neha/rio/art-src/gen/run8.png) — 2048×1024, eight 512×512 cells, true alpha transparency.
+
+Created with built-in image generation; [prompt saved here](/Users/neha/rio/art-src/gen/.run8_work/prompt.txt).
