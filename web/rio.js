@@ -25,6 +25,7 @@
   };
   const IMG = {};
   const EYES = window.RIO_EYES || {}, ANCH = window.RIO_ANCHORS || {}, ANIMS = window.RIO_ANIMS || {}, files = Object.keys(SPR).map(n => [n, n + '.png']);
+  for (let i = 0; i < 5; i++) files.push(['hand' + i, 'hand' + i + '.png']);
   for (const pose in EYES) files.push([pose + '_eyes', pose + '_eyes.png']);
   for (const pose in ANIMS) for (const set in ANIMS[pose]) for (let i = 0; i < ANIMS[pose][set]; i++) files.push([pose + '_' + set + i, pose + '_' + set + String(i).padStart(2, '0') + '.webp']);
   const loaded = Promise.all(files.map(([n, f]) => new Promise(res => { const im = new Image(); im.onload = () => { IMG[n] = im; if (SPR[n]) { SPR[n].w = im.naturalWidth; SPR[n].h = im.naturalHeight; } res(); }; im.onerror = res; im.src = 'assets/' + f; })));
@@ -145,15 +146,14 @@
     brain.interacted('pet');
     if (dog.pose === 'sleep') { yield* wake(); }
     yield* settle('sit_goofy', { fade: .1 });
-    const hand = props.hand = { a: 0, press: 0, t: 0 }; petUntil = W.t + 1.7; dog.wagTo = 1; dog.wagHz = 3.4; dog.pant = 0; dog.rotTo = 0;
+    const hand = props.hand = { a: 0, f: 0, t: 0 }; petUntil = W.t + 1.8; dog.wagTo = 1; dog.wagHz = 3.4; dog.pant = 0; dog.rotTo = 0;
     try {
-      while (W.t < petUntil || hand.press > .05) {
-        hand.t += W.dt; hand.a = Math.min(1, hand.a + W.dt * 9);
-        const c = (hand.t * 3.3) % 1; hand.press = c < .38 ? ease(c / .38) : 1 - ease((c - .38) / .62);      // down quickly, up a little slower
-        dog.sq = -.2 * hand.press * hand.a; dog.sqv = 0; dog.blink = hand.press > .45 ? .1 : dog.blink;
+      while (W.t < petUntil || hand.f !== 0) {
+        hand.t += W.dt; hand.a = Math.min(1, hand.a + W.dt * 10); hand.f = Math.floor(hand.t / .06) % 5;      // five frames, stepped like the meme
+        dog.sq = PAT[hand.f] * hand.a; dog.sqv = 0; if (hand.f === 2) dog.blink = .12;
         yield;
       }
-      yield* secs(.18, k => { hand.a = 1 - k; });
+      yield* secs(.12, k => { hand.a = 1 - k; });
     } finally { props.hand = null; }
     pop(.12); dog.pant = 3; dog.wagHz = 2.6; yield .6;
   }
@@ -394,23 +394,14 @@
   }
   function drawTufts() { for (const q of props.tufts) { if (!q.rest) { q.vy += 900 * W.dt; q.vx *= 1 - 1.5 * W.dt; q.x += q.vx * W.dt; q.y += q.vy * W.dt * .55; q.rot += q.vx * W.dt * .02; if (q.y >= W.ground - q.r * .6) { q.y = W.ground - q.r * .6; q.rest = true; } } g.save(); g.globalAlpha = q.a; g.translate(q.x, q.y); g.rotate(q.rot); g.fillStyle = '#fffdf8'; g.strokeStyle = '#8a6a55'; g.lineWidth = 1.3; g.beginPath(); for (let i = 0; i < 5; i++) { const a = i * 1.257; g.moveTo(Math.cos(a) * q.r * .45 + q.r * .55, Math.sin(a) * q.r * .45); g.arc(Math.cos(a) * q.r * .45, Math.sin(a) * q.r * .45, q.r * .55, 0, 7); } g.stroke(); g.fill(); g.restore(); } }
   function drawFly(f) { if (!f || !IMG.butterfly) return; const im = IMG.butterfly, k = S() * 1.15, flap = .25 + .75 * Math.abs(Math.sin(W.t * 17)); g.save(); g.translate(f.x, f.y); g.rotate(Math.sin(W.t * 5) * .2); g.scale(k * flap * (f.tx < f.x ? -1 : 1), k); g.drawImage(im, -im.naturalWidth / 2, -im.naturalHeight / 2); g.restore(); }
-  // The patting hand. Drawn here, in Rio's ink and outline, rather than copied from anywhere.
+  // The patting hand: the five frames of the meme hand, cut from the owner's reference clip.
+  const PAT = [-.02, -.07, -.09, -.05, -.02];      // how far he is squished on each of the five frames
   function drawHand(hd) {
-    if (!hd) return; const s = SPR.sit_goofy, k = K('sit_goofy'), sy = 1 + dog.sq, top = W.ground - (s.h - 6) * k * sy;
-    const u = 46 * k * 2.2 / .8, cx = dog.x + dog.face * (.6 - s.ax) * s.w * k, cy = top + u * .02 - (1 - hd.press) * u * .55 - (1 - hd.a) * u * .9;
-    g.save(); g.globalAlpha = hd.a; g.translate(cx, cy); g.scale(dog.face < 0 ? -1 : 1, 1); g.rotate(-.12 + hd.press * .1); g.lineJoin = 'round'; g.lineCap = 'round';
-    const ink = '#6a4a2c', skin = '#f3cfae', shade = '#e2b592', lw = Math.max(1.6, u * .045);
-    const wrist = g.createLinearGradient(-u * 1.9, 0, -u * .9, 0); wrist.addColorStop(0, 'rgba(243,207,174,0)'); wrist.addColorStop(1, skin);
-    g.fillStyle = wrist; g.beginPath(); g.moveTo(-u * 1.9, -u * .5); g.lineTo(-u * .8, -u * .46); g.lineTo(-u * .8, u * .16); g.lineTo(-u * 1.9, u * .2); g.closePath(); g.fill();
-    g.fillStyle = shade; g.strokeStyle = ink; g.lineWidth = lw;                                              // thumb, tucked under
-    g.beginPath(); g.moveTo(-u * .7, u * .1); g.bezierCurveTo(-u * .66, u * .36, -u * .3, u * .44, -u * .16, u * .3); g.bezierCurveTo(-u * .08, u * .2, -u * .2, u * .12, -u * .36, u * .08); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = skin;                                                                                       // back of the hand and curled fingers
-    g.beginPath(); g.moveTo(-u * .95, -u * .47); g.bezierCurveTo(-u * .3, -u * .78, u * .55, -u * .7, u * .92, -u * .2);
-    g.bezierCurveTo(u * 1.06, 0, u * 1.0, u * .3, u * .8, u * .34); g.bezierCurveTo(u * .66, u * .36, u * .6, u * .22, u * .62, u * .12);
-    g.bezierCurveTo(u * .3, u * .2, -u * .3, u * .2, -u * .9, u * .17); g.stroke(); g.lineTo(-u * .95, -u * .47); g.fill();
-    g.beginPath(); g.moveTo(-u * .95, -u * .47); g.bezierCurveTo(-u * .3, -u * .78, u * .55, -u * .7, u * .92, -u * .2); g.bezierCurveTo(u * 1.06, 0, u * 1.0, u * .3, u * .8, u * .34); g.stroke();
-    g.lineWidth = lw * .8; for (const [x, y] of [[.42, -.5], [.12, -.58], [-.18, -.6]]) { g.beginPath(); g.moveTo(u * x, u * y); g.quadraticCurveTo(u * (x + .2), u * (y + .28), u * (x + .22), u * (y + .56)); g.stroke(); }
-    g.restore();
+    if (!hd) return; const im = IMG['hand' + hd.f]; if (!im) return; const s = SPR.sit_goofy, k = K('sit_goofy');
+    const headW = 215 * k, w = headW * 1.85, h = w * im.naturalHeight / im.naturalWidth, top = W.ground - (s.h - 6) * k;
+    const cx = dog.x + dog.face * (.66 - s.ax) * s.w * k;
+    g.save(); g.globalAlpha = hd.a; g.translate(cx, top); g.scale(dog.face < 0 ? -1 : 1, 1); g.imageSmoothingEnabled = true;
+    g.drawImage(im, -w * .68, -h * .405 - (1 - hd.a) * h * .3, w, h); g.restore();
   }
   function drawFakeWin(w) { if (!w) return; const x = w.x + (w.dx || 0); g.save(); g.fillStyle = '#fff'; g.strokeStyle = '#b9c0cc'; g.lineWidth = 1; g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 30; g.shadowOffsetY = 10; g.beginPath(); g.roundRect(x, w.y, w.w, w.h, 10); g.fill(); g.shadowColor = 'transparent'; g.stroke(); g.fillStyle = '#eceff3'; g.beginPath(); g.roundRect(x, w.y, w.w, 30, [10, 10, 0, 0]); g.fill(); ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(x + 18 + i * 20, w.y + 15, 6, 0, 7); g.fill(); }); g.restore(); }
   function draw() {
