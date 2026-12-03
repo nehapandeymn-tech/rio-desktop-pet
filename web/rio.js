@@ -95,10 +95,9 @@
     brain.began('enter');
     const fromRight = dog.homeX === undefined ? true : dog.homeX > W.w / 2, home = dog.homeX === undefined ? W.right - 300 * S() * 2.2 : dog.homeX;
     dog.face = fromRight ? -1 : 1; dog.x = fromRight ? W.right + 320 : W.left - 320; ball.state = 'mouth';
-    yield* runTo(() => home + dog.face * 40, { ball: true, speed: 760, offscreen: true });
-    setPose('brace_ball', { pop: -.16 }); yield* secs(.28, k => { dog.x += dog.face * 150 * (1 - k) * W.dt; dog.rotTo = -.05 * (1 - k); });      // skid
-    yield .15; yield* drop();
-    if (!W.reduced) { yield* hop(26, .34, 'hop'); yield* hop(18, .28, 'hop'); }
+    yield* runTo(() => home, { ball: true, speed: 640, offscreen: true });      // gallops in and eases to a stop
+    setPose('brace_ball', { fade: .1, pop: -.06 }); dog.wagTo = 1; dog.wagHz = 3.4;
+    yield .45; yield* drop(); yield .35;
     yield* settle('sit_goofy'); dog.wagTo = 1; dog.wagHz = 2.4; dog.pant = 5; dog.rotTo = -.07; yield* secs(1.6, (k, e) => { dog.rotTo = -.07 * Math.cos(e * 5) * (1 - k * .6); }); dog.rotTo = 0;
     post('save', { x: dog.x });
   }
