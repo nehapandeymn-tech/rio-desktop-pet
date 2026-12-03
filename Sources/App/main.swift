@@ -85,7 +85,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             let m = NSMenu(); m.autoenablesItems = false
             func add(_ t: String, _ sel: Selector, _ rep: String? = nil) { let i = NSMenuItem(title: t, action: sel, keyEquivalent: ""); i.target = self; i.representedObject = rep; m.addItem(i) }
             add("Pat", #selector(petRio)); add("Throw the ball", #selector(throwBall)); m.addItem(.separator())
-            add("Goofy smile", #selector(emote(_:)), "goofy"); add("Ask for a walk", #selector(emote(_:)), "leash"); add("Chase a butterfly", #selector(emote(_:)), "butterfly"); add("Destroy a pillow", #selector(emote(_:)), "pillow"); add("Steal a window", #selector(emote(_:)), "steal")
+            add("Ask for a walk", #selector(emote(_:)), "leash"); add("Chase a butterfly", #selector(emote(_:)), "butterfly"); add("Destroy a pillow", #selector(emote(_:)), "pillow"); add("Steal a window", #selector(emote(_:)), "steal")
             m.addItem(.separator()); add("Stand", #selector(emote(_:)), "stand"); add("Lie down", #selector(emote(_:)), "lie"); add("Nap", #selector(nap))
             m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         case "save": if let x = b["x"] as? Double { d.set(x, forKey: "x") }
@@ -175,7 +175,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         let m = NSMenu(); m.autoenablesItems = false
         func add(_ title: String, _ sel: Selector, _ tag: Int = 0, to menu: NSMenu? = nil, on: Bool = false, rep: String? = nil) { let i = NSMenuItem(title: title, action: sel, keyEquivalent: ""); i.target = self; i.tag = tag; i.state = on ? .on : .off; i.representedObject = rep; (menu ?? m).addItem(i) }
         add("Throw the ball", #selector(throwBall)); add("Pet Rio", #selector(petRio)); add("Nap", #selector(nap))
-        let em = NSMenu(); for (t, v) in [("Goofy smile", "goofy"), ("Ask for a walk", "leash"), ("Chase a butterfly", "butterfly"), ("Tear a pillow", "pillow"), ("Borrow a window", "steal")] { add(t, #selector(emote(_:)), 0, to: em, rep: v) }
+        let em = NSMenu(); for (t, v) in [("Ask for a walk", "leash"), ("Chase a butterfly", "butterfly"), ("Tear a pillow", "pillow"), ("Borrow a window", "steal")] { add(t, #selector(emote(_:)), 0, to: em, rep: v) }
         let ei = NSMenuItem(title: "Do something", action: nil, keyEquivalent: ""); ei.submenu = em; m.addItem(ei)
         let sm = NSMenu(); for (t, v) in [("Small", 110), ("Medium", 150), ("Large", 192)] { add(t, #selector(setSize(_:)), v, to: sm, on: size == v) }
         let si = NSMenuItem(title: "Size", action: nil, keyEquivalent: ""); si.submenu = sm; m.addItem(si)
