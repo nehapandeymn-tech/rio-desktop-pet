@@ -81,6 +81,13 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         case "hit":
             rects = ((b["rects"] as? [[Double]]) ?? []).filter { $0.count == 4 }.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
         case "capture": capturing = (b["on"] as? Bool) ?? false
+        case "menu":
+            let m = NSMenu(); m.autoenablesItems = false
+            func add(_ t: String, _ sel: Selector, _ rep: String? = nil) { let i = NSMenuItem(title: t, action: sel, keyEquivalent: ""); i.target = self; i.representedObject = rep; m.addItem(i) }
+            add("Pat", #selector(petRio)); add("Throw the ball", #selector(throwBall)); add("Pick up and move", #selector(moveRio)); m.addItem(.separator())
+            add("Goofy smile", #selector(emote(_:)), "goofy"); add("Ask for a walk", #selector(emote(_:)), "leash"); add("Chase a butterfly", #selector(emote(_:)), "butterfly"); add("Destroy a pillow", #selector(emote(_:)), "pillow"); add("Steal a window", #selector(emote(_:)), "steal")
+            m.addItem(.separator()); add("Stretch", #selector(emote(_:)), "stretch"); add("Stand", #selector(emote(_:)), "stand"); add("Lie down", #selector(emote(_:)), "lie"); add("Nap", #selector(nap))
+            m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         case "save": if let x = b["x"] as? Double { d.set(x, forKey: "x") }
         case "window.pick": pickWindow(mouth: (b["mouth"] as? Double) ?? 130, room: (b["room"] as? Double) ?? 220)
         case "window.move": moveWindow(dx: (b["dx"] as? Double) ?? 0)
@@ -167,7 +174,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         status.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Rio")
         let m = NSMenu(); m.autoenablesItems = false
         func add(_ title: String, _ sel: Selector, _ tag: Int = 0, to menu: NSMenu? = nil, on: Bool = false, rep: String? = nil) { let i = NSMenuItem(title: title, action: sel, keyEquivalent: ""); i.target = self; i.tag = tag; i.state = on ? .on : .off; i.representedObject = rep; (menu ?? m).addItem(i) }
-        add("Throw the ball", #selector(throwBall)); add("Pet Rio", #selector(petRio)); add("Nap", #selector(nap))
+        add("Throw the ball", #selector(throwBall)); add("Pet Rio", #selector(petRio)); add("Nap", #selector(nap)); add("Move Rio (click to put him down)", #selector(moveRio))
         let em = NSMenu(); for (t, v) in [("Goofy smile", "goofy"), ("Ask for a walk", "leash"), ("Chase a butterfly", "butterfly"), ("Tear a pillow", "pillow"), ("Stretch", "stretch"), ("Borrow a window", "steal")] { add(t, #selector(emote(_:)), 0, to: em, rep: v) }
         let ei = NSMenuItem(title: "Do something", action: nil, keyEquivalent: ""); ei.submenu = em; m.addItem(ei)
         let sm = NSMenu(); for (t, v) in [("Small", 110), ("Medium", 150), ("Large", 192)] { add(t, #selector(setSize(_:)), v, to: sm, on: size == v) }
@@ -183,6 +190,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
     @objc func throwBall() { js("Rio.cmd('throw')") }
     @objc func petRio() { js("Rio.cmd('pet')") }
+    @objc func moveRio() { js("Rio.cmd('move')") }
     @objc func nap() { js("Rio.cmd('rest')") }
     @objc func emote(_ s: NSMenuItem) { if let v = s.representedObject as? String { if v == "steal" { reportWindows() }; js("Rio.cmd('emote','\(v)')") } }
     @objc func setSize(_ s: NSMenuItem) { d.set(s.tag, forKey: "size"); js("Rio.cmd('size',\(s.tag))"); buildMenu() }

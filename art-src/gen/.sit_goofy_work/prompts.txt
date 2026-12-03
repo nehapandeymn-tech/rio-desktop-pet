@@ -1,0 +1,7 @@
+Tool: built-in image_gen.
+
+BODY EDIT: Remove the entire curled plume tail in the lower left of the supplied finished dog illustration. Reconstruct only the small rump/haunch fur hidden behind the tail. Preserve all other dog artwork and original placement. True transparent background, no shadow, no text.
+
+TAIL EDIT: Isolate the original lower-left curled tail, preserve its artwork and original placement, and extend its hidden root a little into the rump so it can pivot without a gap. All other pixels transparent; no shadow, no text.
+
+Final assembly: Original RGBA pixels retained; generated artwork used only in the local rump repair and hidden root extension. Both outputs use the original 435 x 613 canvas.

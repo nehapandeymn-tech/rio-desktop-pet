@@ -1,0 +1,17 @@
+{
+  "body": {
+    "width": 435,
+    "height": 613,
+    "transparentPixels": 127000,
+    "partialAlphaPixels": 3383,
+    "opaquePixels": 136272
+  },
+  "tail": {
+    "width": 435,
+    "height": 613,
+    "transparentPixels": 250192,
+    "partialAlphaPixels": 2771,
+    "opaquePixels": 13692
+  },
+  "changedPixelsOutsideTailAndJoin": 0
+}

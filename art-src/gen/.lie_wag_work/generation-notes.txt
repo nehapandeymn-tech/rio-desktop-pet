@@ -1,0 +1,6 @@
+Used built-in image_gen for body study and hidden tail-root fur; original source pixels were retained by deterministic cutout compositing. The generated body study was not used because the original rump contour is already complete in front of the tail.
+
+Body prompt: Remove the entire tail, complete the exposed rump, preserve the lying dog and original 612 x 414 framing; real transparent background, no shadow or text.
+Tail prompt: Isolate the original upright curled tail in its original position; extend its hidden root a little into the rump for rotation; preserve the original fur style; real transparent background, no shadow or text.
+
+Final layers are 612 x 414 RGBA. Render the tail behind the body. Suggested pivot: (500, 245) pixels from top left.

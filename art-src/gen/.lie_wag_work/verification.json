@@ -1,0 +1,27 @@
+{
+  "size": [
+    612,
+    414
+  ],
+  "bodySize": [
+    612,
+    414
+  ],
+  "tailSize": [
+    612,
+    414
+  ],
+  "bodyAlpha": {
+    "min": 0,
+    "max": 255,
+    "transparentPixels": 131619
+  },
+  "tailAlpha": {
+    "min": 0,
+    "max": 255,
+    "transparentPixels": 219444
+  },
+  "bodyRGBChanges": 0,
+  "outsideTailRegionChannelChanges": 0,
+  "opaqueRootOverlapPixels": 1529
+}

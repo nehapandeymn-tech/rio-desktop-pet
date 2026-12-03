@@ -24,13 +24,16 @@
     playbow: { k: 0.9, ax: .5, tail: [0, 0, .3, .5] }, hop: { k: 0.95, ax: .5, tail: [0, .1, .3, .62] }, butterfly: { ax: .5 },
   };
   const IMG = {};
-  const loaded = Promise.all(Object.keys(SPR).map(n => new Promise(res => { const im = new Image(); im.onload = () => { IMG[n] = im; SPR[n].w = im.naturalWidth; SPR[n].h = im.naturalHeight; res(); }; im.onerror = res; im.src = 'assets/' + n + '.png'; })));
+  const EYES = window.RIO_EYES || {}, ANCH = window.RIO_ANCHORS || {}, ANIMS = window.RIO_ANIMS || {}, files = Object.keys(SPR).map(n => [n, n + '.png']);
+  for (const pose in EYES) files.push([pose + '_eyes', pose + '_eyes.png']);
+  for (const pose in ANIMS) for (const set in ANIMS[pose]) for (let i = 0; i < ANIMS[pose][set]; i++) files.push([pose + '_' + set + i, pose + '_' + set + String(i).padStart(2, '0') + '.webp']);
+  const loaded = Promise.all(files.map(([n, f]) => new Promise(res => { const im = new Image(); im.onload = () => { IMG[n] = im; if (SPR[n]) { SPR[n].w = im.naturalWidth; SPR[n].h = im.naturalHeight; } res(); }; im.onerror = res; im.src = 'assets/' + f; })));
 
   // ---- the world
   const W = { w: innerWidth, h: innerHeight, ground: innerHeight - 8, left: 0, right: innerWidth, t: 0, dt: 0, paused: false, hidden: false, reduced: false, low: false };
-  const dog = { x: 0, z: 0, v: 0, face: -1, pose: 'sit_goofy', prev: null, fade: 1, fadeDur: .09, sq: 0, sqv: 0, rot: 0, rotTo: 0, wag: 0, wagTo: 0, wagHz: 3, wagPhase: 0, breath: 1, alpha: 1, stride: 0, carried: false, lift: 0 };
+  const dog = { x: 0, z: 0, v: 0, face: -1, pose: 'sit_goofy', prev: null, fade: 1, fadeDur: .09, sq: 0, sqv: 0, rot: 0, rotTo: 0, wag: 0, wagTo: 0, wagHz: 3, wagPhase: 0, breath: 1, alpha: 1, stride: 0, carried: false, lift: 0, pant: 0, animT: 0, placing: false, blink: 0, nextBlink: 3 };
   const ball = { x: 0, y: 0, vx: 0, vy: 0, rot: 0, state: 'hidden', bounces: 0, r: 9, throwX: 0 };
-  const props = { pillow: null, tufts: [], fly: null, fakeWin: null };
+  const props = { pillow: null, tufts: [], fly: null, fakeWin: null, hand: null };
   const S = () => CFG.size / REF, K = n => (CFG.size / REF) * (SPR[n].k || 1);
   const brain = new Brain(CFG);
   let native = null;      // set by the Mac / Windows shell; null in a plain browser
@@ -41,7 +44,7 @@
   addEventListener('resize', resize);
 
   // ---- small motion helpers
-  function setPose(p, o = {}) { if (dog.pose === p) return; dog.prev = dog.pose; dog.pose = p; dog.fade = 0; dog.fadeDur = o.fade === undefined ? .09 : o.fade; if (o.pop) dog.sqv += o.pop; }
+  function setPose(p, o = {}) { if (dog.pose === p) return; if (p !== 'sit_goofy' && p !== 'lie_wag') dog.pant = 0; dog.prev = dog.pose; dog.pose = p; dog.fade = o.fade === 0 ? 1 : 0; dog.fadeDur = o.fade === undefined ? .09 : o.fade; if (o.pop) dog.sqv += o.pop; }
   const pop = v => { dog.sqv += v; };
   const mouthX = (pose, x = dog.x) => { const s = SPR[pose]; return x + dog.face * (s.mouth[0] - s.ax) * s.w * K(pose); };
   const mouthY = pose => { const s = SPR[pose]; return W.ground - dog.z - (1 - s.mouth[1]) * s.h * K(pose); };
@@ -73,8 +76,8 @@
       if (dir !== dog.face && Math.abs(dx) > arrive) { if (dog.v > 80) { dog.v = Math.max(0, dog.v - acc * 2 * W.dt); } else { yield* turn(dir); continue; } }
       else { const want = Math.min(max, Math.sqrt(2 * 1500 * Math.abs(dx)) + 30); dog.v += clamp(want - dog.v, -acc * 1.6 * W.dt, acc * W.dt); }
       const move = Math.min(Math.abs(dx), dog.v * W.dt); dog.x += dog.face * move;
-      dog.stride += move / (520 * S()); const ph = dog.stride % 1;
-      setPose(frames[Math.floor(ph * 4) % 4], { fade: .045 }); dog.z = (W.reduced ? 5 : 13) * S() * 2.6 * Math.pow(Math.abs(Math.sin(ph * Math.PI * 2)), 1.2) * clamp(dog.v / max, .3, 1);
+      dog.stride += move / (860 * S()); const ph = dog.stride % 1;
+      setPose(frames[Math.floor(ph * frames.length) % frames.length], { fade: 0 }); dog.z = 0;
       dog.wagTo = .25; dog.wagHz = 6; dog.rotTo = 0;
       yield;
     }
@@ -92,7 +95,7 @@
     setPose('brace_ball', { pop: -.16 }); yield* secs(.28, k => { dog.x += dog.face * 150 * (1 - k) * W.dt; dog.rotTo = -.05 * (1 - k); });      // skid
     yield .15; yield* drop();
     if (!W.reduced) { yield* hop(26, .34, 'hop'); yield* hop(18, .28, 'hop'); }
-    yield* settle('sit_goofy'); dog.wagTo = 1; dog.rotTo = -.07; yield* secs(1.6, (k, e) => { dog.rotTo = -.07 * Math.cos(e * 5) * (1 - k * .6); }); dog.rotTo = 0;
+    yield* settle('sit_goofy'); dog.wagTo = 1; dog.wagHz = 2.4; dog.pant = 5; dog.rotTo = -.07; yield* secs(1.6, (k, e) => { dog.rotTo = -.07 * Math.cos(e * 5) * (1 - k * .6); }); dog.rotTo = 0;
     post('save', { x: dog.x });
   }
   function* drop() {
@@ -106,7 +109,7 @@
     brain.began('fetch'); dog.rotTo = 0; let tries = 0;
     while (tries++ < 40) {
       // watching the hand
-      if (ball.state === 'held') { setPose('brace', { pop: .04 }); while (ball.state === 'held') { const d = ball.x - dog.x; if (Math.abs(d) > 40 && sign(d) !== dog.face) yield* turn(sign(d)); setPose('brace'); dog.wagTo = 1; dog.wagHz = 6; dog.rotTo = clamp((W.ground - 120 * S() * 2 - ball.y) / 900, -.12, .1) * -1; yield; } }
+      if (ball.state === 'held') { setPose('playbow', { pop: -.08, fade: .08 }); let e = 0; while (ball.state === 'held') { e += W.dt; const d = ball.x - dog.x; if (Math.abs(d) > 40 && sign(d) !== dog.face) yield* turn(sign(d)); setPose('playbow', { fade: .08 }); dog.wagTo = 1; dog.wagHz = 4.2; dog.rotTo = W.reduced ? 0 : .035 * Math.sin(e * 13) + clamp((W.ground - 120 * S() * 2 - ball.y) / 1400, -.06, .06) * -1; yield; } }
       dog.rotTo = 0; setPose('brace', { pop: -.1 }); yield .16;                                   // anticipation
       const reach = (SPR.pickup_ball.mouth[0] - SPR.pickup_ball.ax) * SPR.pickup_ball.w * K('pickup_ball'); let caught = false, regrab = false, approach = sign(ball.x - dog.x);
       // which side he comes at the ball from; it only flips when he is well clear of it or a wall is in the way
@@ -132,31 +135,39 @@
     yield* drop();
     const rest = brain.fetched(); post('save', { x: dog.x });
     if (rest) { yield* pant(); return; }
-    yield* settle('sit_goofy'); dog.wagTo = 1; dog.wagHz = 5; yield* secs(1.1, (k, e) => { dog.rotTo = -.05 * Math.sin(e * 6) * (1 - k); }); dog.rotTo = 0;
+    yield* settle('sit_goofy'); dog.wagTo = 1; dog.wagHz = 2.6; dog.pant = 4; yield* secs(1.1, (k, e) => { dog.rotTo = -.05 * Math.sin(e * 6) * (1 - k); }); dog.rotTo = 0;
   }
-  function* pant() { brain.began('pant'); yield* settle('lie_wag', { fade: .16 }); dog.wagTo = 1; dog.wagHz = 4.5; dog.breath = 3.2; yield* idleFor(brain.dwell('pant'), (k) => { dog.wagTo = lerp(1, .35, k); dog.breath = lerp(3.2, 1.2, k); }); dog.breath = 1; }
+  function* pant() { brain.began('pant'); yield* settle('lie_wag', { fade: .16 }); dog.wagTo = 1; dog.wagHz = 2.4; dog.pant = brain.dwell('pant'); yield* idleFor(dog.pant, (k) => { dog.wagTo = lerp(1, .35, k); }); dog.pant = 0; }
 
   // ---- being petted, being carried
   let petUntil = 0;
   function* petted() {
     brain.interacted('pet');
     if (dog.pose === 'sleep') { yield* wake(); }
-    const lying = dog.pose === 'lie_wag'; if (!lying) yield* settle('sit_goofy', { fade: .1 });
-    petUntil = W.t + 1.5; dog.wagTo = 1; dog.wagHz = 7;
-    let n = 0; while (W.t < petUntil) { if (n-- <= 0) { pop(-.085); n = 9; } dog.rotTo = Math.sin(W.t * 9) * .045; yield; }
-    dog.rotTo = 0; dog.wagHz = 4; yield .5;
+    yield* settle('sit_goofy', { fade: .1 });
+    const hand = props.hand = { a: 0, press: 0, t: 0 }; petUntil = W.t + 1.7; dog.wagTo = 1; dog.wagHz = 3.4; dog.pant = 0; dog.rotTo = 0;
+    try {
+      while (W.t < petUntil || hand.press > .05) {
+        hand.t += W.dt; hand.a = Math.min(1, hand.a + W.dt * 9);
+        const c = (hand.t * 3.3) % 1; hand.press = c < .38 ? ease(c / .38) : 1 - ease((c - .38) / .62);      // down quickly, up a little slower
+        dog.sq = -.2 * hand.press * hand.a; dog.sqv = 0; dog.blink = hand.press > .45 ? .1 : dog.blink;
+        yield;
+      }
+      yield* secs(.18, k => { hand.a = 1 - k; });
+    } finally { props.hand = null; }
+    pop(.12); dog.pant = 3; dog.wagHz = 2.6; yield .6;
   }
   function* wake() { brain.began('wake'); W.low = false; setPose('lie_wag', { fade: .3 }); dog.wagTo = .4; yield .5; setPose('playbow', { fade: .22 }); yield* secs(.9, k => { dog.sq = -.05 * Math.sin(k * Math.PI); }); yield* settle('sit_goofy', { fade: .16 }); }
   function* carried() {
     brain.began('carried'); setPose('turn_front', { pop: .1 }); dog.wagTo = 0;
-    while (dog.carried) { dog.rotTo = clamp(-ptr.vx / 2600, -.5, .5); yield; }
+    while (dog.carried) { if (dog.placing) { dog.x = lerp(dog.x, ptr.x, .35); dog.lift = lerp(dog.lift, Math.max(0, W.ground - ptr.y - 80 * S() * 2), .35); } dog.rotTo = clamp(-ptr.vx / 2600, -.5, .5); yield; }
     let vy = 0; dog.rotTo = 0; while (dog.lift > 0) { vy += 3200 * W.dt; dog.lift = Math.max(0, dog.lift - vy * W.dt); yield; }
     pop(-.2); keepInside(); post('save', { x: dog.x }); yield .25; yield* settle('sit_goofy'); dog.wagTo = .8; yield .6;
   }
 
   // ---- quiet things
   function* idleFor(t, each) { let e = 0; while (e < t) { if (queued) return; if (each) each(e / t, e); yield; e += W.dt; } }
-  function* sit() { yield* settle('sit_goofy', { fade: .14 }); dog.wagTo = .5; dog.wagHz = 3; yield* idleFor(brain.dwell('sit'), (k, e) => { dog.rotTo = -.035 * (Math.sin(e * .5) > .6 ? 1 : 0); }); dog.rotTo = 0; }
+  function* sit() { yield* settle('sit_goofy', { fade: .14 }); dog.wagTo = .5; dog.wagHz = 2.2; let rest = 0; yield* idleFor(brain.dwell('sit'), (k, e) => { dog.rotTo = -.07 * (Math.sin(e * .35) > -.3 ? 1 : .3); if (dog.pant <= 0) { rest -= W.dt; if (rest <= 0) { dog.pant = 3.5 + Math.random() * 3.5; rest = 2 + Math.random() * 4; } } }); dog.rotTo = 0; }      // pants in bursts, like a dog does
   function* stand() { yield* settle('turn_side', { fade: .14 }); dog.wagTo = .7; dog.wagHz = 2.6; yield* idleFor(brain.dwell('stand'), (k, e) => { dog.wagTo = .45 + .35 * Math.sin(e * .7); }); }
   function* look() { yield* settle('turn_qfront', { fade: .14 }); yield* idleFor(1.6); setPose('turn_front', { fade: .16 }); yield* idleFor(brain.dwell('look') * .5); setPose('turn_qfront', { fade: .16 }); yield* idleFor(1.2); }
   function* lie() { yield* settle('lie_wag', { fade: .18 }); dog.wagHz = 2.4; yield* idleFor(brain.dwell('lie'), (k, e) => { dog.wagTo = .3 + .3 * Math.max(0, Math.sin(e * .45)); }); }
@@ -190,7 +201,7 @@
         else { f.tx = f.x + side * -400; f.ty = -80; if (f.y < -40 || t > 5) break; }
         const sp = phase === 'out' ? 1.6 : 1; f.x += clamp((f.tx - f.x) * 1.4, -230, 230) * sp * W.dt + Math.sin(t * 7) * 26 * W.dt; f.y += clamp((f.ty - f.y) * 1.6, -260, 260) * sp * W.dt + Math.cos(t * 11) * 34 * W.dt;
         const d = f.x - dog.x; if (Math.abs(d) > 30 && sign(d) !== dog.face && dog.v < 10) yield* turn(sign(d));
-        if (phase === 'in' && t > 1.6 && Math.abs(d) > 110 * S() * 2.4) { follow += W.dt; const tx = f.x - sign(d) * 70 * S() * 2.4; const step = Math.min(Math.abs(tx - dog.x), 190 * W.dt); dog.x = clamp(dog.x + sign(d) * step, W.left + bodyHalf(), W.right - bodyHalf()); dog.stride += step / (520 * S()); setPose(CYCLE[Math.floor((dog.stride % 1) * 4) % 4], { fade: .06 }); dog.z = 6 * S() * 2.6 * Math.abs(Math.sin(dog.stride * Math.PI * 2)); }
+        if (phase === 'in' && t > 1.6 && Math.abs(d) > 110 * S() * 2.4) { follow += W.dt; const tx = f.x - sign(d) * 70 * S() * 2.4; const step = Math.min(Math.abs(tx - dog.x), 190 * W.dt); dog.x = clamp(dog.x + sign(d) * step, W.left + bodyHalf(), W.right - bodyHalf()); dog.stride += step / (700 * S()); setPose(CYCLE[Math.floor((dog.stride % 1) * CYCLE.length) % CYCLE.length], { fade: 0 }); dog.z = 0; }
         else { dog.z = 0; setPose(f.y < W.ground - 150 * S() * 2.4 ? 'stand_up' : 'turn_side', { fade: .12 }); dog.wagTo = .9; dog.wagHz = 5; if (phase === 'in' && !hopped && t > 3.2 && Math.abs(d) < 130 * S() * 2.4 && !W.reduced) { hopped = true; f.ty -= 90; yield* hop(30, .42, 'hop'); setPose('stand_up', { fade: .1 }); } }
         yield;
       }
@@ -301,7 +312,9 @@
   function dogBox() { const s = SPR[dog.pose], k = s ? K(dog.pose) : 1; if (!s || !s.w) return null; const w = s.w * k, h = s.h * k, left = dog.face > 0 ? dog.x - s.ax * w : dog.x - (1 - s.ax) * w; return { x: left + w * .08, y: W.ground - dog.z - dog.lift - h * .96, w: w * .84, h: h * .96 }; }
   const hitDog = (x, y) => { const b = dogBox(); return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; };
   cv.addEventListener('pointerdown', e => {
-    if (W.paused || W.hidden) return; ptr.down = true; ptr.x = ptr.sx = e.clientX; ptr.y = ptr.sy = e.clientY; ptr.t0 = performance.now(); ptr.moved = false; ptr.trail = [{ x: ptr.x, y: ptr.y, t: ptr.t0 }];
+    if (e.button === 2) { if (hitDog(e.clientX, e.clientY)) post('menu'); return; }
+    if (W.paused || W.hidden) return; if (dog.placing) { dog.placing = false; dog.carried = false; post('capture', { on: false }); return; }
+    ptr.down = true; ptr.x = ptr.sx = e.clientX; ptr.y = ptr.sy = e.clientY; ptr.t0 = performance.now(); ptr.moved = false; ptr.trail = [{ x: ptr.x, y: ptr.y, t: ptr.t0 }];
     if (hitBall(ptr.x, ptr.y)) { ptr.mode = 'ball'; ptr.ox = ball.x - ptr.x; ptr.oy = ball.y - ptr.y; ptr.wasRest = ball.state === 'rest'; }
     else if (hitDog(ptr.x, ptr.y)) { ptr.mode = 'dog'; ptr.ox = dog.x - ptr.x; }
     else { ptr.mode = null; ptr.down = false; return; }
@@ -329,7 +342,7 @@
     }
     ptr.mode = null;
   }
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('contextmenu', e => e.preventDefault()); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   function pet() {
     if (currentName === 'pet' && W.t < petUntil + .4) { petUntil = W.t + 1.4; return; }
     if (brain.activity === 'leash') attended = true;
@@ -339,12 +352,21 @@
 
   // ---- drawing
   function drawSprite(name, alpha, wagAmp) {
-    const s = SPR[name], im = IMG[name]; if (!im) return; const k = K(name), ox = s.ax * s.w, oy = s.h - 6;
+    const s = SPR[name]; let im = IMG[name]; const an = ANIMS[name];
+    if (an && alpha >= 1) {      // living frames: panting, or the tail swaying from its root
+      if (an.pant && dog.pant > 0) im = IMG[name + '_pant' + (Math.floor(dog.animT * 29) % an.pant)] || im;
+      else if (an.wag && wagAmp > .1) im = IMG[name + '_wag' + (Math.floor(dog.wagPhase / (Math.PI * 2) * an.wag) % an.wag)] || im;
+    }
+    if (!im) return; const k = K(name); let ox = s.ax * s.w, oy = s.h - 6;
+    const an2 = ANCH[name];
+    if (an2 && name.indexOf('run_') === 0) {      // run frames are pinned by the harness, so the body glides and only the legs change
+      ox = an2.hx * s.w - 71; const ph = dog.stride % 1; oy = (s.h - an2.below) + 228 - 14 * Math.cos(ph * Math.PI * 4);
+    }
     const br = 1 + .011 * Math.sin(W.t * 2.3 * dog.breath) * (name === 'sleep' ? 2.2 : 1);
     g.save(); g.globalAlpha = alpha * dog.alpha; g.translate(dog.x, W.ground - dog.z - dog.lift); g.rotate(dog.rot * dog.face);
     g.scale(dog.face * k * (1 - dog.sq * .55), k * (1 + dog.sq) * br);
-    const tr = s.tail;
-    if (!tr || wagAmp < .02) { g.drawImage(im, -ox, -oy); g.restore(); return; }
+    const tr = null;      // the old strip-shifting tail is gone; tails now move as their own layer
+    if (!tr || wagAmp < .02) { g.drawImage(im, -ox, -oy); const ey = EYES[name]; if (ey && dog.blink > 0 && dog.pant <= 0 && IMG[name + '_eyes']) g.drawImage(IMG[name + '_eyes'], ey.x - ox, ey.y - oy); g.restore(); return; }
     const x0 = Math.floor(tr[0] * s.w), y0 = Math.floor(tr[1] * s.h), x1 = Math.ceil(tr[2] * s.w), y1 = Math.ceil(tr[3] * s.h), fromTop = tr[4] === 'top', hh = y1 - y0, step = 3;
     g.save(); g.beginPath(); g.rect(-ox, -oy, s.w, s.h); g.rect(x0 - ox, y0 - oy, x1 - x0, hh); g.clip('evenodd'); g.drawImage(im, -ox, -oy); g.restore();
     const amp = (fromTop ? 20 : 34) * wagAmp;
@@ -371,6 +393,24 @@
   }
   function drawTufts() { for (const q of props.tufts) { if (!q.rest) { q.vy += 900 * W.dt; q.vx *= 1 - 1.5 * W.dt; q.x += q.vx * W.dt; q.y += q.vy * W.dt * .55; q.rot += q.vx * W.dt * .02; if (q.y >= W.ground - q.r * .6) { q.y = W.ground - q.r * .6; q.rest = true; } } g.save(); g.globalAlpha = q.a; g.translate(q.x, q.y); g.rotate(q.rot); g.fillStyle = '#fffdf8'; g.strokeStyle = '#8a6a55'; g.lineWidth = 1.3; g.beginPath(); for (let i = 0; i < 5; i++) { const a = i * 1.257; g.moveTo(Math.cos(a) * q.r * .45 + q.r * .55, Math.sin(a) * q.r * .45); g.arc(Math.cos(a) * q.r * .45, Math.sin(a) * q.r * .45, q.r * .55, 0, 7); } g.stroke(); g.fill(); g.restore(); } }
   function drawFly(f) { if (!f || !IMG.butterfly) return; const im = IMG.butterfly, k = S() * 1.15, flap = .25 + .75 * Math.abs(Math.sin(W.t * 17)); g.save(); g.translate(f.x, f.y); g.rotate(Math.sin(W.t * 5) * .2); g.scale(k * flap * (f.tx < f.x ? -1 : 1), k); g.drawImage(im, -im.naturalWidth / 2, -im.naturalHeight / 2); g.restore(); }
+  // The patting hand. Drawn here, in Rio's ink and outline, rather than copied from anywhere.
+  function drawHand(hd) {
+    if (!hd) return; const s = SPR.sit_goofy, k = K('sit_goofy'), sy = 1 + dog.sq, top = W.ground - (s.h - 6) * k * sy;
+    const u = 46 * k * 2.2 / .8, cx = dog.x + dog.face * (.6 - s.ax) * s.w * k, cy = top + u * .02 - (1 - hd.press) * u * .55 - (1 - hd.a) * u * .9;
+    g.save(); g.globalAlpha = hd.a; g.translate(cx, cy); g.scale(dog.face < 0 ? -1 : 1, 1); g.rotate(-.12 + hd.press * .1); g.lineJoin = 'round'; g.lineCap = 'round';
+    const ink = '#6a4a2c', skin = '#f3cfae', shade = '#e2b592', lw = Math.max(1.6, u * .045);
+    const wrist = g.createLinearGradient(-u * 1.9, 0, -u * .9, 0); wrist.addColorStop(0, 'rgba(243,207,174,0)'); wrist.addColorStop(1, skin);
+    g.fillStyle = wrist; g.beginPath(); g.moveTo(-u * 1.9, -u * .5); g.lineTo(-u * .8, -u * .46); g.lineTo(-u * .8, u * .16); g.lineTo(-u * 1.9, u * .2); g.closePath(); g.fill();
+    g.fillStyle = shade; g.strokeStyle = ink; g.lineWidth = lw;                                              // thumb, tucked under
+    g.beginPath(); g.moveTo(-u * .7, u * .1); g.bezierCurveTo(-u * .66, u * .36, -u * .3, u * .44, -u * .16, u * .3); g.bezierCurveTo(-u * .08, u * .2, -u * .2, u * .12, -u * .36, u * .08); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = skin;                                                                                       // back of the hand and curled fingers
+    g.beginPath(); g.moveTo(-u * .95, -u * .47); g.bezierCurveTo(-u * .3, -u * .78, u * .55, -u * .7, u * .92, -u * .2);
+    g.bezierCurveTo(u * 1.06, 0, u * 1.0, u * .3, u * .8, u * .34); g.bezierCurveTo(u * .66, u * .36, u * .6, u * .22, u * .62, u * .12);
+    g.bezierCurveTo(u * .3, u * .2, -u * .3, u * .2, -u * .9, u * .17); g.stroke(); g.lineTo(-u * .95, -u * .47); g.fill();
+    g.beginPath(); g.moveTo(-u * .95, -u * .47); g.bezierCurveTo(-u * .3, -u * .78, u * .55, -u * .7, u * .92, -u * .2); g.bezierCurveTo(u * 1.06, 0, u * 1.0, u * .3, u * .8, u * .34); g.stroke();
+    g.lineWidth = lw * .8; for (const [x, y] of [[.42, -.5], [.12, -.58], [-.18, -.6]]) { g.beginPath(); g.moveTo(u * x, u * y); g.quadraticCurveTo(u * (x + .2), u * (y + .28), u * (x + .22), u * (y + .56)); g.stroke(); }
+    g.restore();
+  }
   function drawFakeWin(w) { if (!w) return; const x = w.x + (w.dx || 0); g.save(); g.fillStyle = '#fff'; g.strokeStyle = '#b9c0cc'; g.lineWidth = 1; g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 30; g.shadowOffsetY = 10; g.beginPath(); g.roundRect(x, w.y, w.w, w.h, 10); g.fill(); g.shadowColor = 'transparent'; g.stroke(); g.fillStyle = '#eceff3'; g.beginPath(); g.roundRect(x, w.y, w.w, 30, [10, 10, 0, 0]); g.fill(); ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(x + 18 + i * 20, w.y + 15, 6, 0, 7); g.fill(); }); g.restore(); }
   function draw() {
     const d = devicePixelRatio || 1; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W.w, W.h); if (W.hidden) return;
@@ -380,7 +420,7 @@
     g.save(); g.globalAlpha = clamp(.2 - hgt / 1600, .05, .2) * dog.alpha; g.fillStyle = '#000'; g.beginPath(); g.ellipse(dog.x, W.ground + 1, wide * (1 + hgt / 700), 7 * S() * 2.4, 0, 0, 7); g.fill(); g.restore();
     drawPillow(props.pillow);
     if (dog.fade < 1 && dog.prev) { const k = ease(dog.fade); drawSprite(dog.prev, 1 - k, dog.wag); drawSprite(dog.pose, k, dog.wag); } else drawSprite(dog.pose, 1, dog.wag);
-    drawBall(); drawTufts(); drawFly(props.fly);
+    drawBall(); drawTufts(); drawFly(props.fly); drawHand(props.hand);
   }
 
   // ---- telling the shell where clicks should land
@@ -398,7 +438,7 @@
     W.dt = dt; W.t += dt; brain.tick(dt); stepSeq(); stepBall();
     dog.fade = Math.min(1, dog.fade + dt / Math.max(.01, dog.fadeDur));
     dog.sqv += (-260 * dog.sq - 17 * dog.sqv) * dt; dog.sq = clamp(dog.sq + dog.sqv * dt, -.3, .3);
-    dog.rot = lerp(dog.rot, dog.rotTo, 1 - Math.pow(.0005, dt)); dog.wag = lerp(dog.wag, dog.wagTo, 1 - Math.pow(.02, dt)); dog.wagPhase += dt * dog.wagHz * Math.PI * 2;
+    dog.rot = lerp(dog.rot, dog.rotTo, 1 - Math.pow(.0005, dt)); dog.wag = lerp(dog.wag, dog.wagTo, 1 - Math.pow(.02, dt)); dog.wagPhase += dt * dog.wagHz * Math.PI * 2; dog.animT += dt; if (dog.pant > 0) dog.pant -= dt; dog.blink -= dt; dog.nextBlink -= dt; if (dog.nextBlink < 0) { dog.nextBlink = 2.5 + Math.random() * 4; dog.blink = .13; }
     draw(); publishHits();
   }
 
@@ -412,6 +452,7 @@
     cmd(c, v) {
       if (c === 'throw') { if (ball.state === 'rest') { ptr.wasRest = true; const d = dog.x > W.w / 2 ? -1 : 1; throwBall(d * (800 + Math.random() * 500), -900, ball.x); } }
       else if (c === 'pet') pet();
+      else if (c === 'move') { if (brain.canInterrupt()) { dog.placing = true; dog.carried = true; ptr.x = dog.x; ptr.y = W.ground - 200; queued = null; start('carried', carried()); post('capture', { on: true }); } }
       else if (c === 'rest') { forced = 'sleep'; ask('rest', function* () { }); }
       else if (c === 'emote') { if (v === 'goofy') ask('goofy', function* () { yield* settle('sit_goofy'); dog.wagTo = 1; dog.rotTo = -.07; yield 2.5; dog.rotTo = 0; }); else if (ACT[v]) { forced = v; ask('emote', function* () { }); } }
       else if (c === 'size') { CFG.size = +v; resize(); }

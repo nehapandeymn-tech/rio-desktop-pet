@@ -51,7 +51,7 @@
       const part = this.daypart(), quiet = this.now() - this.lastInteraction, last = this.recent[this.recent.length - 1];
       // He asked for a walk and was ignored: the window gets it.
       if (this.leashIgnored >= this.cfg.ignore.stealAfterIgnoredLeash && this.mischief && ctx.hasWindow && this._cool('steal') && part !== 'night') { this.leashIgnored = 0; return 'steal'; }
-      const w = { sit: 3, stand: 1.5, look: 1.2, lie: 2, sleep: 0.3, butterfly: 0, pillow: 0, leash: 0, stretch: 0.4 };
+      const w = { sit: 6, stand: 0.8, look: 0.8, lie: 1.6, sleep: 0.3, butterfly: 0, pillow: 0, leash: 0, stretch: 0.4 };
       if (part === 'morning') { w.leash += 1.6; w.stretch += 1; w.stand += 1; w.sleep = 0.1; }
       if (part === 'midday') { w.butterfly += 0.9; w.lie += 0.5; if (this.boredom > 0.6 && this.energy > 0.5) w.pillow += 1.4; }
       if (part === 'evening') { w.leash += 1.0; w.lie += 1.5; w.sit += 1; w.butterfly += 0.2; }

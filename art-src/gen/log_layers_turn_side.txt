@@ -1,0 +1,1474 @@
+Reading additional input from stdin...
+OpenAI Codex v0.163.0
+--------
+workdir: /Users/neha/rio/art-src/gen
+model: gpt-6-astra
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: high
+reasoning summaries: none
+session id: 01a23b29-a1b0-7b13-a8ab-b34414f3944f
+--------
+user
+The attached image ../../web/assets/turn_side.png is one finished illustration of a dog. Separate it into two animation layers, like a cut-out puppet, and save them as two PNG files with EXACTLY the same pixel dimensions as the attached image and every unchanged pixel in exactly the same position: (1) /Users/neha/rio/art-src/gen/turn_side_body.png: the dog with the whole tail removed, and the fur of the rump and anything the tail was covering painted in so the body is complete; (2) /Users/neha/rio/art-src/gen/turn_side_tail.png: only the complete tail, in its original position, with its root extended a little into where the body was so it can rotate at the root without a gap. Do not redraw or restyle anything else: the body layer must be pixel-identical to the original outside the tail area. TRUE transparent background (real alpha), no shadow, no text.
+codex
+I’ll inspect the image and the image-editing instructions, then isolate the tail while preserving the original pixels everywhere outside the edit area.
+exec
+/bin/zsh -lc "pwd && rg --files -g 'AGENTS.md' -g '*.png' -g '*.py' -g '*.json' -g 'SKILL.md' . | head -80" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+/Users/neha/rio/art-src/gen
+
+exec
+/bin/zsh -lc 'cat /Users/neha/.codex/skills/.system/imagegen/SKILL.md' in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+---
+name: "imagegen"
+description: "Generate or edit raster images when the task benefits from AI-created bitmap visuals such as photos, illustrations, textures, sprites, mockups, or transparent-background cutouts. Use when Codex should create a brand-new image, transform an existing image, or derive visual variants from references, and the output should be a bitmap asset rather than repo-native code or vector. Do not use when the task is better handled by editing existing SVG/vector/code-native assets, extending an established icon or logo system, or building the visual directly in HTML/CSS/canvas."
+---
+
+# Image Generation Skill
+
+Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
+
+## Top-level modes and rules
+
+This skill has exactly two top-level modes:
+
+- **Default built-in tool mode (preferred):** built-in `image_gen` tool for image generation, editing, and transparent-image requests. Does not require `OPENAI_API_KEY`.
+- **Fallback CLI mode:** `scripts/image_gen.py` CLI. Use when the user explicitly asks for or confirms the CLI/API/model path. Requires `OPENAI_API_KEY`.
+
+Within CLI fallback, the CLI exposes three subcommands:
+
+- `generate`
+- `edit`
+- `generate-batch`
+
+Rules:
+- Use the built-in `image_gen` tool by default for normal image generation and editing requests.
+- Do not switch to CLI fallback for ordinary quality, size, or file-path control.
+- For transparent images, ask built-in `image_gen` for a transparent background and preserve the generated alpha.
+- Never silently switch from built-in `image_gen` or CLI `gpt-image-2` to CLI `gpt-image-1.5`; ask the user first unless they explicitly requested `gpt-image-1.5`.
+- The word `batch` by itself does not mean CLI fallback. If the user asks for many assets or says to batch-generate assets without explicitly asking for CLI/API/model controls, stay on the built-in path and issue one built-in call per requested asset or variant.
+- If the built-in tool fails or is unavailable, tell the user the CLI fallback exists and that it requires `OPENAI_API_KEY`. Proceed only if the user explicitly asks for that fallback.
+- If the user explicitly asks for CLI mode, use the bundled `scripts/image_gen.py` workflow. Do not create one-off SDK runners.
+- Never modify `scripts/image_gen.py`. If something is missing, ask the user before doing anything else.
+
+Built-in save-path policy:
+- In built-in tool mode, Codex saves generated images under `$CODEX_HOME/*` by default.
+- Do not describe or rely on OS temp as the default built-in destination.
+- Do not describe or rely on a destination-path argument (if any) on the built-in `image_gen` tool. If a specific location is needed, generate first and then move or copy the selected output from `$CODEX_HOME/generated_images/...`.
+- Save-path precedence in built-in mode:
+  1. If the user names a destination, move or copy the selected output there.
+  2. If the image is meant for the current project, move or copy the final selected image into the workspace before finishing.
+  3. If the image is only for preview or brainstorming, render it inline; the underlying file can remain at the default `$CODEX_HOME/*` path.
+- Never leave a project-referenced asset only at the default `$CODEX_HOME/*` path.
+- Do not overwrite an existing asset unless the user explicitly asked for replacement; otherwise create a sibling versioned filename such as `hero-v2.png` or `item-icon-edited.png`.
+
+Shared prompt guidance for both modes lives in `references/prompting.md` and `references/sample-prompts.md`.
+
+Fallback-only docs/resources for CLI mode:
+- `references/cli.md`
+- `references/image-api.md`
+- `references/codex-network.md`
+- `scripts/image_gen.py`
+
+## When to use
+- Generate a new image (concept art, product shot, cover, website hero)
+- Generate a new image using one or more reference images for style, composition, or mood
+- Edit an existing image (inpainting, lighting or weather transformations, background replacement, object removal, compositing, transparent background)
+- Produce many assets or variants for one task
+
+## When not to use
+- Extending or matching an existing SVG/vector icon set, logo system, or illustration library inside the repo
+- Creating simple shapes, diagrams, wireframes, or icons that are better produced directly in SVG, HTML/CSS, or canvas
+- Making a small project-local asset edit when the source file already exists in an editable native format
+- Any task where the user clearly wants deterministic code-native output instead of a generated bitmap
+
+## Decision tree
+
+Think about two separate questions:
+
+1. **Intent:** is this a new image or an edit of an existing image?
+2. **Execution strategy:** is this one asset or many assets/variants?
+
+Intent:
+- If the user wants to modify an existing image while preserving parts of it, treat the request as **edit**.
+- If the user provides images only as references for style, composition, mood, or subject guidance, treat the request as **generate**.
+- If the user provides no images, treat the request as **generate**.
+
+Built-in edit semantics:
+- Built-in edit mode is for images already visible in the conversation context, such as attached images or images generated earlier in the thread.
+- If the user wants to edit a local image file with the built-in tool, first load it with built-in `view_image` tool so the image is visible in the conversation context, then proceed with the built-in edit flow.
+- Do not promise arbitrary filesystem-path editing through the built-in tool.
+- If a local file still needs direct file-path control, masks, or other explicit CLI-only parameters, use the explicit CLI fallback only when the user asks for it.
+- For edits, preserve invariants aggressively and save non-destructively by default.
+
+Execution strategy:
+- In the built-in default path, produce many assets or variants by issuing one `image_gen` call per requested asset or variant.
+- In the CLI fallback path, use the CLI `generate-batch` subcommand only when the user explicitly chose CLI mode and needs many prompts/assets.
+- For many distinct assets, do not use `n` as a substitute for separate prompts. `n` is for variants of one prompt; distinct assets need distinct built-in calls or distinct CLI `generate-batch` jobs.
+
+Assume the user wants a new image unless they clearly ask to change an existing one.
+
+## Workflow
+1. Decide the top-level mode: built-in by default, including transparent-output requests; fallback CLI only if explicitly requested or confirmed.
+2. Decide the intent: `generate` or `edit`.
+3. Decide whether the output is preview-only or meant to be consumed by the current project.
+4. Decide the execution strategy: single asset vs repeated built-in calls vs CLI `generate-batch`.
+5. Collect inputs up front: prompt(s), exact text (verbatim), constraints/avoid list, and any input images.
+6. For every input image, label its role explicitly:
+   - reference image
+   - edit target
+   - supporting insert/style/compositing input
+7. If the edit target is only on the local filesystem and you are staying on the built-in path, inspect it with `view_image` first so the image is available in conversation context.
+8. If the user asked for a photo, illustration, sprite, product image, banner, or other explicitly raster-style asset, use `image_gen` rather than substituting SVG/HTML/CSS placeholders. If the request is for an icon, logo, or UI graphic that should match existing repo-native SVG/vector/code assets, prefer editing those directly instead.
+9. Augment the prompt based on specificity:
+   - If the user's prompt is already specific and detailed, normalize it into a clear spec without adding creative requirements.
+   - If the user's prompt is generic, add tasteful augmentation only when it materially improves output quality.
+10. Use the built-in `image_gen` tool by default.
+11. For transparent-output requests, ask built-in `image_gen` for a transparent background and preserve the generated alpha channel.
+12. Inspect outputs and validate: subject, style, composition, text accuracy, and invariants/avoid items.
+13. Iterate with a single targeted change, then re-check.
+14. For preview-only work, render the image inline; the underlying file may remain at the default `$CODEX_HOME/generated_images/...` path.
+15. For project-bound work, move or copy the selected artifact into the workspace and update any consuming code or references. Never leave a project-referenced asset only at the default `$CODEX_HOME/generated_images/...` path.
+16. For batches or multi-asset requests, persist every requested deliverable final in the workspace unless the user explicitly asked to keep outputs preview-only. Discarded variants do not need to be kept unless requested.
+17. If the user explicitly chooses or confirms the CLI fallback, then use the fallback-only docs for model, quality, size, `input_fidelity`, masks, output format, output paths, and network setup.
+18. Always report the final saved path(s) for any workspace-bound asset(s), plus the final prompt or prompt set and whether the built-in tool or fallback CLI mode was used.
+
+## Transparent image requests
+
+Ask built-in `image_gen` for a genuinely transparent background and preserve its alpha.
+
+## Prompt augmentation
+
+Reformat user prompts into a structured, production-oriented spec. Make the user's goal clearer and more actionable, but do not blindly add detail.
+
+Treat this as prompt-shaping guidance, not a closed schema. Use only the lines that help, and add a short extra labeled line when it materially improves clarity.
+
+### Specificity policy
+
+Use the user's prompt specificity to decide how much augmentation is appropriate:
+
+- If the prompt is already specific and detailed, preserve that specificity and only normalize/structure it.
+- If the prompt is generic, you may add tasteful augmentation when it will materially improve the result.
+
+Allowed augmentations:
+- composition or framing hints
+- polish level or intended-use hints
+- practical layout guidance
+- reasonable scene concreteness that supports the stated request
+
+Not allowed augmentations:
+- extra characters or objects that are not implied by the request
+- brand names, slogans, palettes, or narrative beats that are not implied
+- arbitrary side-specific placement unless the surrounding layout supports it
+
+## Use-case taxonomy (exact slugs)
+
+Classify each request into one of these buckets and keep the slug consistent across prompts and references.
+
+Generate:
+- photorealistic-natural — candid/editorial lifestyle scenes with real texture and natural lighting.
+- product-mockup — product/packaging shots, catalog imagery, merch concepts.
+- ui-mockup — app/web interface mockups and wireframes; specify the desired fidelity.
+- infographic-diagram — diagrams/infographics with structured layout and text.
+- scientific-educational — classroom explainers, scientific diagrams, and learning visuals with required labels and accuracy constraints.
+- ads-marketing — campaign concepts and ad creatives with audience, brand position, scene, and exact tagline/copy.
+- productivity-visual — slide, chart, workflow, and data-heavy business visuals.
+- logo-brand — logo/mark exploration, vector-friendly.
+- illustration-story — comics, children’s book art, narrative scenes.
+- stylized-concept — style-driven concept art, 3D/stylized renders.
+- historical-scene — period-accurate/world-knowledge scenes.
+
+Edit:
+- text-localization — translate/replace in-image text, preserve layout.
+- identity-preserve — try-on, person-in-scene; lock face/body/pose.
+- precise-object-edit — remove/replace a specific element (including interior swaps).
+- lighting-weather — time-of-day/season/atmosphere changes only.
+- background-extraction — transparent background / clean cutout. Ask built-in `image_gen` for actual transparency.
+- style-transfer — apply reference style while changing subject/scene.
+- compositing — multi-image insert/merge with matched lighting/perspective.
+- sketch-to-render — drawing/line art to photoreal render.
+
+## Shared prompt schema
+
+Use the following labeled spec as shared prompt scaffolding for both top-level modes:
+
+```text
+Use case: <taxonomy slug>
+Asset type: <where the asset will be used>
+Primary request: <user's main prompt>
+Input images: <Image 1: role; Image 2: role> (optional)
+Scene/backdrop: <environment>
+Subject: <main subject>
+Style/medium: <photo/illustration/3D/etc>
+Composition/framing: <wide/close/top-down; placement>
+Lighting/mood: <lighting + mood>
+Color palette: <palette notes>
+Materials/textures: <surface details>
+Text (verbatim): "<exact text>"
+Constraints: <must keep/must avoid>
+Avoid: <negative constraints>
+```
+
+Notes:
+- `Asset type` and `Input images` are prompt scaffolding, not dedicated CLI flags.
+- `Scene/backdrop` refers to the visual setting. It is not the same as the fallback CLI `background` parameter, which controls output transparency behavior.
+- Fallback-only execution notes such as `Quality:`, `Input fidelity:`, masks, output format, and output paths belong in the CLI path only. Do not treat them as built-in `image_gen` tool arguments.
+
+Augmentation rules:
+- Keep it short.
+- Add only the details needed to improve the prompt materially.
+- For edits, explicitly list invariants (`change only X; keep Y unchanged`).
+- If any critical detail is missing and blocks success, ask a question; otherwise proceed.
+
+## Examples
+
+### Generation example (hero image)
+```text
+Use case: product-mockup
+Asset type: landing page hero
+Primary request: a minimal hero image of a ceramic coffee mug
+Style/medium: clean product photography
+Composition/framing: wide composition with usable negative space for page copy if needed
+Lighting/mood: soft studio lighting
+Constraints: no logos, no text, no watermark
+```
+
+### Edit example (invariants)
+```text
+Use case: precise-object-edit
+Asset type: product photo background replacement
+Primary request: replace only the background with a warm sunset gradient
+Constraints: change only the background; keep the product and its edges unchanged; no text; no watermark
+```
+
+## Prompting best practices
+- Structure prompt as scene/backdrop -> subject -> details -> constraints.
+- Include intended use (ad, UI mock, infographic) to set the mode and polish level.
+- Use camera/composition language for photorealism.
+- Only use SVG/vector stand-ins when the user explicitly asked for vector output or a non-image placeholder.
+- Quote exact text and specify typography + placement.
+- For tricky words, spell them letter-by-letter and require verbatim rendering.
+- For multi-image inputs, reference images by index and describe how they should be used.
+- For edits, repeat invariants every iteration to reduce drift.
+- Iterate with single-change follow-ups.
+- If the prompt is generic, add only the extra detail that will materially help.
+- If the prompt is already detailed, normalize it instead of expanding it.
+- For CLI fallback only, see `references/cli.md` and `references/image-api.md` for model, `quality`, `input_fidelity`, masks, output format, and output-path guidance.
+- For transparent images, ask built-in `image_gen` for actual transparency and preserve its alpha.
+
+More principles shared by both modes: `references/prompting.md`.
+Copy/paste specs shared by both modes: `references/sample-prompts.md`.
+
+## Guidance by asset type
+Asset-type templates (website assets, game assets, wireframes, logo) are consolidated in `references/sample-prompts.md`.
+
+## gpt-image-2 guidance for CLI fallback
+
+The fallback CLI defaults to `gpt-image-2`.
+
+- Use `gpt-image-2` for new CLI/API workflows unless the user confirms a different model.
+- CLI `gpt-image-2` does not support `background=transparent`; ask before using `gpt-image-1.5` unless the user explicitly requested that model.
+- `gpt-image-2` always uses high fidelity for image inputs; do not set `input_fidelity` with this model.
+- `gpt-image-2` supports `quality` values `low`, `medium`, `high`, and `auto`.
+- Use `quality low` for fast drafts, thumbnails, and quick iterations. Use `medium`, `high`, or `auto` for final assets, dense text, diagrams, identity-sensitive edits, or high-resolution outputs.
+- Square images are typically fastest to generate. Use `1024x1024` for fast square drafts.
+- If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
+- `gpt-image-2` size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`.
+
+Popular `gpt-image-2` sizes:
+- `1024x1024` square
+- `1536x1024` landscape
+- `1024x1536` portrait
+- `2048x2048` 2K square
+- `2048x1152` 2K landscape
+- `3840x2160` 4K landscape
+- `2160x3840` 4K portrait
+- `auto`
+
+## Fallback CLI mode only
+
+### Temp and output conventions
+These conventions apply only to the CLI fallback. They do not describe built-in `image_gen` output behavior.
+- Use `tmp/imagegen/` for intermediate files (for example JSONL batches); delete them when done.
+- Write final artifacts under `output/imagegen/`.
+- Use `--out` or `--out-dir` to control output paths; keep filenames stable and descriptive.
+
+### Dependencies
+Prefer `uv` for dependency management in this repo.
+
+Required Python package:
+```bash
+uv pip install openai
+```
+
+Optional for image inspection and downscaling:
+```bash
+uv pip install pillow
+```
+
+Portability note:
+- If you are using the installed skill outside this repo, install dependencies into that environment with its package manager.
+- In uv-managed environments, `uv pip install ...` remains the preferred path.
+
+### Environment
+- `OPENAI_API_KEY` must be set for live API calls.
+- Do not ask the user for `OPENAI_API_KEY` when using the built-in `image_gen` tool.
+- Never ask the user to paste the full key in chat. Ask them to set it locally and confirm when ready.
+
+If the key is missing, give the user these steps:
+1. Create an API key in the OpenAI platform UI: https://platform.openai.com/api-keys
+2. Set `OPENAI_API_KEY` as an environment variable in their system.
+3. Offer to guide them through setting the environment variable for their OS/shell if needed.
+
+If installation is not possible in this environment, tell the user which dependency is missing and how to install it into their active environment.
+
+### Script-mode notes
+- CLI commands + examples: `references/cli.md`
+- API parameter quick reference: `references/image-api.md`
+- Network approvals / sandbox settings for CLI mode: `references/codex-network.md`
+
+## Reference map
+- `references/prompting.md`: shared prompting principles for both modes.
+- `references/sample-prompts.md`: shared copy/paste prompt recipes for both modes.
+- `references/cli.md`: fallback-only CLI usage via `scripts/image_gen.py`.
+- `references/image-api.md`: fallback-only API/CLI parameter reference.
+- `references/codex-network.md`: fallback-only network/sandbox troubleshooting for CLI mode.
+- `scripts/image_gen.py`: fallback-only CLI implementation. Use only when the user explicitly chooses or confirms CLI mode.
+
+2026-12-03T09:08:51.185009Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\"https://mcp.runwayml.com/.well-known/oauth-protected-resource/mcp\", scope=\"api:read_write\", error=\"missing_bearer\", realm=\"runway-mcp\"" })
+2026-12-03T09:08:51.890187Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\"https://mcp.firecrawl.dev/.well-known/oauth-protected-resource/v2/mcp-oauth\", error=\"invalid_token\", error_description=\"Firecrawl credentials required: OAuth access token (Authorization: Bearer fco_...) or API key (x-firecrawl-api-key)\"" })
+exec
+/bin/zsh -lc 'ls -la /Users/neha/rio/art-src/gen && for p in /AGENTS.md /Users/AGENTS.md /Users/neha/AGENTS.md /Users/neha/rio/AGENTS.md /Users/neha/rio/art-src/AGENTS.md /Users/neha/rio/art-src/gen/AGENTS.md; do if [ -f "$p" ]; then cat "$p"; fi; done
+file /Users/neha/rio/web/assets/turn_side.png
+which magick sips node' in /Users/neha/rio/art-src/gen
+ exited 1 in 0ms:
+total 280
+drwxr-xr-x@ 11 neha  staff    352 Dec  3 14:38 .
+drwxr-xr-x@  9 neha  staff    288 Dec  3 14:38 ..
+-rw-r--r--@  1 neha  staff  21460 Dec  3 14:39 log_blink.txt
+-rw-r--r--@  1 neha  staff  21469 Dec  3 14:38 log_layers_brace.txt
+-rw-r--r--@  1 neha  staff  23290 Dec  3 14:39 log_layers_lie_wag.txt
+-rw-r--r--@  1 neha  staff  21467 Dec  3 14:38 log_layers_sit_goofy.txt
+-rw-r--r--@  1 neha  staff  21658 Dec  3 14:38 log_layers_turn_side.txt
+-rw-r--r--@  1 neha  staff   2472 Dec  3 14:38 log_run.txt
+-rw-r--r--@  1 neha  staff   2505 Dec  3 14:38 log_runball.txt
+-rw-r--r--@  1 neha  staff   2028 Dec  3 14:38 log_walk.txt
+-rwxr-xr-x@  1 neha  staff   5056 Dec  3 14:38 run_jobs.sh
+/Users/neha/rio/web/assets/turn_side.png: PNG image data, 527 x 431, 8-bit/color RGBA, non-interlaced
+magick not found
+/usr/bin/sips
+/Users/neha/.local/node/bin/node
+
+codex
+I’m using the imagegen skill to reconstruct the covered fur. I’ll also check the source’s alpha channel so the saved layers have real transparency and retain the original alignment.
+exec
+/bin/zsh -lc "node -e \"for (const m of ['sharp','pngjs','canvas']) { try { console.log(m,require.resolve(m)) } catch {} }\"
+sips -g pixelWidth -g pixelHeight -g hasAlpha /Users/neha/rio/web/assets/turn_side.png
+ls /Users/neha/rio/node_modules/sharp /Users/neha/rio/web/node_modules/sharp /Users/neha/.codex/generated_images 2>/dev/null" in /Users/neha/rio/art-src/gen
+ exited 1 in 0ms:
+/Users/neha/rio/web/assets/turn_side.png
+  pixelWidth: 527
+  pixelHeight: 431
+  hasAlpha: yes
+/Users/neha/.codex/generated_images:
+01a14473-6a3a-7670-853d-10fda35d8b10
+01a17cfb-4956-7212-8c41-dc4ed602badb
+01a17d22-4432-7e40-a63f-f0941e852e82
+01a17d23-a470-7600-865f-e2a0e6ec58fa
+01a17d25-5ec2-7fa1-ae10-535d4388c46f
+01a17d25-60a7-7c82-b3ce-94f0b43e4ace
+01a17d25-647e-7851-83b3-bdd1f1cfb363
+01a17d25-686f-72f0-b0a2-5293cf1a0301
+01a17d25-6c5e-7cf1-a65c-f1a74726beee
+01a17d25-704c-7d01-8b8d-04047bc52d6d
+01a17d26-39f2-7530-a878-791d5a842653
+01a17d26-3db8-79f1-95b5-f90cebd8c52a
+01a17d26-4177-7c00-85ae-b598454d3bdb
+01a17d26-5d25-74c0-85bd-e7af49ab912d
+01a17d26-6121-7942-8be6-8bd855a847eb
+01a17d26-6cda-7512-9692-516eae6765c5
+01a17d27-35dc-7442-8956-789453fdc143
+01a17d27-39c4-7f40-8008-3f2b84f98b86
+01a17d27-3dd6-7e50-8566-97c7fd1a7c78
+01a17d27-41b8-7081-b4c0-827d9b0a8704
+01a17d27-5593-7cf1-b75e-090971644f50
+01a17d27-6177-7992-a756-204360e6b742
+01a17d28-1383-7bd0-9d48-6942ce6f6a90
+01a17d28-1f0c-7640-9a9a-bf4a91a43a10
+01a17d28-22b7-7dc0-b2db-ec1b368ffda2
+01a17d28-26c0-77c2-a4e0-29d54dff8ab0
+01a17d28-2abd-7b00-977e-aa3843cac8ca
+01a17d28-7df4-7ed2-9f5f-3d1a629a87d2
+01a17d28-f077-7143-a52b-afeab78afe7b
+01a17d28-f458-7690-bd58-909b54a060b2
+01a17d29-0048-7983-ad69-521653f04a7b
+01a17d29-33ff-7d01-b300-1124bc833f7e
+01a17d29-37d4-7b40-8161-46b404363ef6
+01a17d2c-bd81-79d2-87ec-a69287005985
+01a17d2c-c07b-7881-b652-111f8b4ccea7
+01a17d2c-c444-71d1-b45f-f06996d20276
+01a17d2c-c81b-7633-95aa-2b42cb4a82c8
+01a17d2c-cc14-7ee3-9118-3b560feeeb36
+01a17d2c-d008-7132-bbe9-2f2507df82fc
+01a17d2d-a0cf-7103-bad9-56f58f418da3
+01a17d2d-a4bf-7052-9833-e63185e7ddef
+01a17d2d-b09f-7720-872a-109e44d65b87
+01a17d2d-b47f-7dc0-85a6-3be66a923c1b
+01a17d2d-c051-7511-a960-8074d100a18d
+01a17d34-5ec7-7890-845c-e0395767982f
+01a17d34-5fb5-7e30-9f52-990d738e3a2d
+01a17d34-6397-7c43-955c-bf97779129fa
+01a17d34-677c-7b02-b322-9a3623867e91
+01a17d36-63ed-7433-863c-03f744275559
+01a17d36-678c-7c13-9f8c-7416f963b26a
+01a17d36-6b0d-7ad3-8a69-a165f3ed1338
+01a17d36-6f21-72d1-ba82-2ff19f05fcc2
+01a17d36-72f2-7e93-ab0c-ceefd78fe2e9
+01a17d36-76e2-7672-9d87-c823dded4748
+01a17d37-8f8c-7212-b26b-8e4bc91964f7
+01a17d37-9319-7fb2-b596-5c6a43877c94
+01a17d37-96de-7c63-9d93-c7da3f0bf059
+01a17d37-9ad6-7780-be39-d64639a3fbb7
+01a17d37-a6b8-7a20-bc60-1ab874a6dc16
+01a17d37-da01-7dc2-af64-536c9622ae88
+01a17d38-9b2f-7e83-a143-5bbd06294307
+01a17d38-a6f6-7c91-99a8-def7343db62c
+01a17d38-aaee-7c21-ad31-e8dfa5859a28
+01a17d38-b6c6-73f0-8f87-18ea4391fa0d
+01a17d38-ca90-7922-bc67-19f3ee5ad2f4
+01a17d38-e615-7d03-8f3f-f7569b7a4e70
+01a17d3a-6877-7050-ba58-08f57119d4fc
+01a17d3a-6a72-7f43-9c0a-a2597c827720
+01a17d3a-6e17-70f0-952b-9e2e6ca74f96
+01a17d3a-72ad-78a3-b32e-0eb071b7e070
+01a17d3a-7633-7a92-b621-18170ef83fd5
+01a17d45-826c-74e3-bcca-7fe75265a137
+01a17d45-82c7-7cd0-86b0-63fff94121aa
+01a17d45-86b3-7c21-87f2-ce52a1c81cac
+01a17d45-8ab6-7b90-aac9-13a49521c8fd
+01a17d45-8e84-71b1-a2eb-cd482da7127c
+01a17dab-f280-76a2-a330-663ce2f8b3b5
+01a17dab-f349-7c23-b574-60d819d1d915
+01a17dab-f72d-7e52-83a0-6770c5c97d3e
+01a17dab-fb26-7463-af5f-5010c817eb36
+01a17dab-ff1f-7d61-be4e-c6f072378dfb
+01a17dac-0321-73f0-8225-c016f57ad568
+01a17dae-67a2-77c0-b4e4-db3cc26cc81a
+01a17dae-7302-7433-a47f-65148c887059
+01a17dae-86af-78a1-9931-62d491c331dc
+01a17dae-aa3e-7471-8407-0a55ee076318
+01a17daf-24cb-7fd3-9757-37fdea24cd20
+01a17daf-289f-7433-874d-b41b9b677341
+01a17daf-e2c7-7213-a4d3-237dc270a67e
+01a17daf-f631-7ef0-81b8-1d8a0b2b2e7c
+01a17daf-fa10-79b2-91c8-0a3be59a46aa
+01a17db0-05e9-7512-b526-e0a03b59ef16
+01a17db5-b311-7082-9469-88241e43fb0b
+01a17db7-6f66-7043-8293-3913d1de3caa
+01a17db7-6f66-7701-ac8c-54fcb05508b0
+01a17db7-6f66-7d61-9872-86de8f4b8c99
+01a17dc3-c4e7-76f2-81cd-4760d782ce15
+01a17dc3-c77c-7171-b910-3a8b655f05cd
+01a17dc3-cb32-7d32-8665-fe45e3d8079b
+01a17dc3-cf34-7a93-81e2-0f5921838b79
+01a17dc3-d332-7d70-90fa-071ee0c500eb
+01a17dc3-d729-75d0-82ac-185f54e56e6f
+01a17dc5-45bc-7ce1-bb46-fc043ec3cc96
+01a17dc5-5197-7dc1-a356-0cd3b529f7dc
+01a17dc5-5d5a-71d3-bef8-af1eaa1da39e
+01a17dc5-710a-7ec3-a88e-985cb6347a75
+01a17dc5-84bc-79f3-a6cd-3c54a99e1571
+01a17dc5-986e-73e3-a976-4354816db1d2
+01a17dc6-88d2-72b0-8fad-f971b430fb1b
+01a17dc7-ec8c-7792-b432-86b70482e84f
+01a17dc7-ec8d-74d2-8289-5b5acd679d92
+01a17dc7-ec8d-7ce1-88d0-c05cae39b9fc
+01a17dc7-ec8e-72c3-a120-129bbe522323
+01a17dcf-6260-7813-9404-77b2197060d7
+01a17dcf-6329-72f1-aba3-afd079bea7d4
+01a17dcf-6713-74d1-a86d-1da89c929e99
+01a17dcf-6b11-76b0-a7e6-91f6e7329a6a
+01a17dcf-6f1d-7701-8c2f-ea0b8e1abe92
+01a17dcf-7320-7300-a6aa-82d2a74eee0f
+01a17dd1-5071-7b82-90e1-4fc5413ed7a1
+01a17dd1-5441-7831-9ac4-3aac4f7403a7
+01a17dd1-5865-73f0-b199-c3ba6c3ef230
+01a17dd1-5c2b-74c2-ad44-a17153a6e05a
+01a17dd1-67fe-7ed1-8dfd-13e3bb82cf57
+01a17dd1-73ed-7370-bce1-a8cf47f9275b
+01a17dd2-4d11-7a71-98b5-be60b43dee6a
+01a17dd3-e077-7313-8702-3fc0e43d5215
+01a17dd3-e077-73d2-b5ab-7a23c273edc5
+01a17dd3-e077-7c51-ae93-5b9d29516187
+01a17dd3-e077-7c93-9567-df1a8fd105c1
+01a17dd7-8fde-7c71-9c52-bf0ad1eb2874
+01a17dd9-09c3-7992-9f37-c384c66d2298
+01a17dd9-09ca-7052-82f4-c457a9379c62
+01a17dd9-09ca-7173-9c04-f9799b89944c
+01a17dd9-09cb-7ab3-b25d-5d8a24e06129
+01a17dd9-09cc-7e42-a2b1-9244ea9edbc0
+01a17dd9-0d6b-78a2-8d25-b76b7615fb8f
+01a17dd9-11bc-7750-aab5-ddae9422c28c
+01a17dd9-1579-74d1-a6c9-99cd45769875
+01a17dd9-1982-72e0-97e8-6f7bd3d5759e
+01a17de7-4f79-74d0-aeb4-e5af0c4ad35d
+01a17de7-506e-7cc2-91e2-8432b51fd139
+01a17de7-5441-7eb1-9bee-090a77d13d50
+01a17de7-5822-7903-90b7-06ce919e2d18
+01a17de7-5c0f-73a3-8b3a-d3c4c8a0ed16
+01a17de7-6004-7d20-abc1-cde72d690a4a
+01a17de8-30ce-7d10-a433-62fc47bac79a
+01a17de8-34d0-78a0-89ad-4d32f8f834aa
+01a17e3a-93fe-7392-b900-f90b2b623510
+01a17e3a-94f2-7511-ac00-298d2299eec7
+01a17e3a-98ee-7af2-8def-8ccf5267f3ea
+01a17e3a-9cca-7723-834e-bcc1e5d06bdc
+01a17e3a-a0bc-78e1-b95e-19e965cce3da
+01a17e3a-a4bc-7e71-ac2d-c0ae8283b52d
+01a17e3a-a89d-7023-9c8b-134dea05ae9c
+01a17e3a-ac75-7c42-8541-9a49425ce8d3
+01a17e3f-bbe7-7b91-936d-0ed895d31a37
+01a18070-9c74-71b3-bb06-e285634fe740
+01a18070-9d5e-7a03-94d3-3968ac0861ea
+01a18070-a11e-7500-9de1-82e96274df42
+01a18070-a511-7461-905f-bc410d5b59b6
+01a18070-a900-7cb1-80dc-bce32506879f
+01a18070-ad26-7c71-9474-dcb478b9ce01
+01a18070-b0de-77f1-a9f0-a5596dee19e7
+01a18070-b4d8-7d33-8d42-c55f72c3e939
+01a18158-49b4-7082-bcc1-850b035a028f
+01a18165-7cea-7141-affa-73e0a84f49aa
+01a18165-7cea-7421-b007-ba95cbaeb9f5
+01a18165-7cea-78e3-a46c-62d92a95feb0
+01a18165-7cea-7c51-ba72-40256eb8214e
+01a18165-7cea-7d32-8d40-5611f53287e4
+01a18165-7cea-7fe2-b293-3115c4cea766
+01a18166-5f0a-7e10-a200-c96a03b7ddee
+01a18166-9e0f-7620-bcad-ec9a9917db4b
+01a18166-9e0f-7d62-bc90-74df9b8aecd0
+01a18166-a59c-7662-82cc-6336458d6358
+01a18166-a5a3-7ef0-86d4-491025566d85
+01a18166-c4e4-7e20-9959-0cc066b155de
+01a18166-ccdb-7300-abad-8a5ef91eede9
+01a18167-b246-7900-9a43-ca28598bff0c
+01a18167-b246-7ae3-b627-0cafbf8149c6
+01a18167-c9ce-7a20-b818-256caa1ac335
+01a18167-d142-7140-82e3-5eca857f30b8
+01a18167-e8ee-7902-855a-5588173959c4
+01a18168-3768-7a91-8a96-60b4621abc07
+01a18172-51eb-7571-942c-653ac9eda2f4
+01a18172-51eb-7e30-9eff-536454485836
+01a18174-01d0-7363-8068-ffe6986b9d9f
+01a18174-01d0-7f52-93ac-73d36e99c167
+01a18176-0512-7111-afa7-8db263700d9a
+01a18176-0512-73d0-bd09-f2414dcbfad7
+01a18176-0512-7512-8a52-af10ed497b7a
+01a18176-0512-7543-90bc-ee2b83d8f72c
+01a18176-0512-7a62-abcd-1bee7064f54f
+01a18176-0512-7fc0-9300-cee0c8c75f34
+01a18177-1971-7723-adec-1c69880896e9
+01a18177-20e0-78d2-a29d-18f01a1b6616
+01a18177-289f-7870-94fc-eee7c3b15c6f
+01a18177-48b6-7a83-8a3a-46c5b0a1269a
+01a18177-58c9-72c1-90bc-73718fe481b0
+01a18177-c6d0-79a3-8556-ec7f34f9e485
+01a18178-1dc8-7842-8cdd-d88c5fada344
+01a18178-257c-7a33-881a-b63fa6fae090
+01a18178-6ca3-7ad1-92eb-21c2c66aabdd
+01a18178-d346-7790-9a9a-5fa14cee9dc2
+01a18179-029d-78d3-bc89-5adbb14b978e
+01a18181-c4c9-7163-a3e0-087d1b49419c
+01a18181-c4c9-7e80-8706-6428ecc73db4
+01a18183-a3a9-7183-aac7-4f4b401faa17
+01a18183-a3a9-7a70-8297-194668267d8e
+01a18183-a3aa-7020-b059-77fe4805283e
+01a18183-a3aa-7600-9171-6689b35240e6
+01a18183-a3ab-7ad0-b201-2b0e3bee7c08
+01a18183-a3ad-7033-9983-0ed0aa8b708e
+01a18184-ff05-78e3-a7a1-3a252131d7f4
+01a18185-0691-7112-9e33-2fa1bb1a0464
+01a18185-163d-7731-ab2b-41db240695da
+01a18185-25e3-7460-88c9-fa4cb07ab52b
+01a18185-25e4-7cf1-af83-1f71421bca57
+01a18185-74d1-7ee3-ba48-9c88ba455297
+01a18186-524a-7950-ad28-6b23747dd956
+01a18186-59ff-72f2-9f2b-42e5b63b2dbc
+01a18186-6991-7361-baf7-09c7674edca7
+01a18186-7959-78a3-84af-9631d8407213
+01a18186-98e8-7c20-a7bf-d627f7533d80
+01a18188-9218-7823-a88a-0f4bc4051d0d
+01a18188-9218-7922-a961-feeacf515cf7
+01a18188-9218-7e13-933e-31025b3165e4
+01a18190-7226-71a2-9000-3aebdbddeb58
+01a18190-7226-7be1-bfef-f880251f1580
+01a18190-7226-7dc1-81c9-fec80c382859
+01a18190-7227-71b2-a98e-074341d56d25
+01a18190-7228-75d2-a9f2-4c63b1cbf7e8
+01a18190-7228-7673-8e2f-d14a77442034
+01a18191-a2fe-7702-abf8-8d4cc6b196f8
+01a18191-e20e-7d70-89ba-ce5c2dda4ae6
+01a18191-f190-7e11-b1b0-acd905ca10b3
+01a18192-28c2-7853-b9b7-5d11440ef4dc
+01a18192-ee7c-7dc0-82bc-77c6cec2363e
+01a18192-f615-7d53-923f-da2976c8beb8
+01a18193-05b4-7132-8da3-e7310ace99e4
+01a18193-44b9-7cb0-9e9b-ee58ea761076
+01a18193-73e5-79d3-b937-662e1e6f3d7d
+01a18193-73e5-7c51-8538-eb4678c22e96
+01a18194-1192-7ed2-8dfa-75f33b8bffb8
+01a18194-87b9-7e62-a9e3-cc5625866852
+01a18194-b708-7742-ba0b-4753a2d84922
+01a18199-35ca-73e2-86ec-5e46072ec6f3
+01a18199-35ca-7d20-b1a6-c2db10ff8759
+01a18199-35ca-7e80-a515-b40798e44324
+01a18199-35ca-7f30-b595-5a2929ed03da
+01a18199-35ca-7f61-83a2-4d7ec7f4d403
+01a18199-35cb-7541-a45e-ae6f3f73a735
+01a1819a-c843-7080-9ee1-d4caf3ff2d73
+01a1819b-0f1e-79d0-8aa9-c190e7c8ff42
+01a18634-1d27-76d3-a8e5-2fb2e4503d56
+01a18634-1d27-7cf3-97c1-8ed677477039
+01a18634-1d27-7d91-abe5-101e2f127d40
+01a18634-1d28-7292-ae5d-46bfe4df7423
+01a18634-1d28-7401-b6e1-48f9fe65c6d4
+01a1863f-dd44-7873-a361-dcbc53aff19c
+01a1863f-dd44-7bb1-8fdb-4332b4f81141
+01a1864a-07c3-7e32-ac49-b06ca5e530c3
+01a1864b-b0b0-7152-9936-cd04471fcf16
+01a1864b-b0b0-7350-bc84-178562d747ba
+01a1864b-b0b0-7cd3-8d49-cdaef2729a6d
+01a1864b-b0b2-77d3-b572-cc78da052312
+01a1864f-6bd6-7791-b965-e605b1dfb817
+01a18651-8c8a-73f3-9aef-8e9ab23ec023
+01a18651-8c8a-74f1-a48c-dc1bc0211ad8
+01a18651-8c8a-7e21-8d20-08f4ea0a28e0
+01a18651-8c8a-7ee1-b8da-e082f9dfab1d
+01a18689-ed55-73c0-a68e-00d3c5242809
+01a18689-ed55-7c72-9d80-037134383e92
+01a186a1-8f88-7b92-9517-0752ee6d3c55
+01a186a2-a10a-7011-972f-813685d72045
+01a186c2-299b-7ff3-a01e-22dedb8ac004
+01a186c4-33a9-7611-8780-f95adb744561
+01a186c4-33a9-7ae1-8c9a-3e28bc33f3f0
+01a1871e-0db2-7461-81e5-8fc4fa0288ad
+01a1871e-0db2-7641-bd31-41c764e4f6ec
+01a1871e-0db2-7703-9aa4-727c033dfb92
+01a1871e-0db2-78f1-98eb-a02f8bcf7506
+01a1871f-c6c2-7381-9a5c-36bedfff097a
+01a1871f-c6c2-7a02-a03c-0430471a833d
+01a1871f-c6c6-70a3-b78a-79d8808a78b0
+01a1871f-c6c9-79b1-b8db-266eb0ea9d59
+01a18737-6a89-73e1-888e-b7968c1f9cd1
+01a18737-6a89-7dc2-ba18-bbc6853e4091
+01a18737-6a89-7e60-8fdb-5f405396c96c
+01a18755-2fba-71e2-84ec-8d13ef1c5b80
+01a18755-2fba-7580-9bcc-be8d5b9e4210
+01a18755-2fba-7c22-9d53-c2dc21f16ed2
+01a18755-2fba-7dc1-bef1-0888515e89c3
+01a18755-2feb-7bb1-8b88-71fbfaea7ad5
+01a18755-2fec-7680-9a60-d917848e5606
+01a18755-2fed-7112-82de-b72ebd3cf150
+01a18756-9979-75e2-b362-85f092ec6a37
+01a18756-9979-7832-ba1b-6588f6055a82
+01a18756-9979-7a13-9243-e9d1ef3c6bb6
+01a18756-9979-7f83-8f26-d950aa7aff19
+01a18766-7c27-70a1-9d10-d0301ec1419e
+01a18766-7c27-7333-9b77-1b033adc266a
+01a18766-7c27-7db3-aef4-e4ae73b7fe20
+01a18767-c6cf-73b1-9133-92f60b6f07c6
+01a18767-c6cf-7de2-b187-388dea6c4da8
+01a1876a-382c-71b3-907f-35a64156cdbf
+01a1876a-382c-7400-9d18-a03f78444023
+01a1876a-382c-79e2-a8d3-acac9491731c
+01a1876a-382c-7bd2-a0fa-c5dc3ace3a51
+01a1876a-382c-7d93-8c4d-c1a994e09d8c
+01a1876c-2123-70c0-9b1e-8d83fa5e199e
+01a1876c-2123-70d1-ae88-bd4d59de862d
+01a1876c-2123-7841-8e2d-b6df44743707
+01a1876c-2123-7cd2-a19f-78dc52ae9719
+01a1876c-2123-7f30-bd0a-de5ea4a2440c
+01a1876e-194d-7562-b95a-c03683158d24
+01a1876e-194d-7733-9e59-b4fe1008b443
+01a1876e-194d-7c51-a3b8-c7f164cb4f98
+01a1876f-b80a-7660-95dc-a5ee1c2c863d
+01a1876f-b80a-77f2-ac48-01397260432d
+01a1876f-b80a-7961-99f0-b41ec546b6d9
+01a1876f-b80a-7d12-b417-363984dd1ebc
+01a1876f-b80a-7fe1-8fd8-123598ad4889
+01a18771-4bef-7122-8cd4-8dcc96099d5b
+01a18771-4bef-73c0-9c93-fda8951035d3
+01a18771-4bef-7943-8b0e-2643bed795d5
+01a18771-4bef-7b82-9cd9-5c36a032292b
+01a18771-4bef-7bb1-8177-f8847b85d927
+01a18773-242e-7083-a8d0-ce9211c7d0ad
+01a18773-242e-7250-8f21-81d9dadc4cf9
+01a18773-242e-7bc2-8e11-a692a7eeb441
+01a18774-9356-7003-83a9-5ff256682dff
+01a18786-3185-7070-a527-ef2d4479ae92
+01a18786-3185-73b1-b04a-bf65cceca105
+01a18786-3185-7ae0-a628-9cc90497521b
+01a18786-3185-7bd3-a064-7d86ddb352b7
+01a18786-3185-7ee0-98db-613338c3d47b
+01a18787-70a6-70c0-a366-73604c90556a
+01a18787-70a6-7481-b01e-3dee88af25a2
+01a18787-70a6-77d3-8050-eb4ac6c5f077
+01a18787-70a6-7870-8953-b3ff5b6abae5
+01a18787-70a6-7a31-86f5-ac9459bf88ef
+01a18789-3509-7530-992e-76fe7a37c608
+01a18789-3509-76a0-9379-c3d98c6aabef
+01a18ae8-358f-7ad1-b1ad-0b939d18af11
+01a18af6-f711-7502-8909-c13d32791a1f
+01a19a9b-6b17-76d2-b781-dde31cb8438b
+01a19ad3-93bd-71e3-8b49-a43999644bab
+01a1a047-aa00-7340-9335-2366ec9531a2
+01a1a0b9-9434-76a2-83af-2d3c24799212
+01a1aa11-6b55-74d0-8b39-c9dc527705f0
+01a1aaf5-ba24-7550-b698-5162c11cb997
+01a1c96e-f83c-7ed3-b46f-714b25adb986
+01a1c9b3-c9e7-7b40-bab6-dd256b379f49
+01a1ce0b-6c56-75b0-ab67-a9b526d6d0b6
+01a1d3bd-6dee-7d53-bf22-be50476c94bd
+01a1d3bd-6dee-7e02-84b5-ad0d11d59090
+01a1d3bf-62d1-7880-93eb-1ebaa8bc049a
+01a1d3bf-6d3b-7e43-8ff3-57cbf1bf91b0
+01a1d3bf-7922-7333-b3bd-91ab09919f09
+01a1d3bf-84ac-71b1-b028-20e56debcb7f
+01a1d3bf-9085-7ae1-a4cf-6b0fc53b1739
+01a1d3bf-9bf2-7930-b23f-dda479988a7d
+01a1d3bf-a82e-78c1-b497-e70fc206a1e2
+01a1d3c1-e321-7421-a964-df0b05020a00
+01a1d3c1-ecbc-7ee1-83cd-27d119a4621b
+01a1d3c9-44c8-7343-a1fd-3ed550206622
+01a1d3ca-7976-7c01-8475-802f224d5648
+01a1d3cb-0d45-7d52-b75c-c86edbd4a538
+01a1e29c-edb8-7de3-966d-a434c88adbf4
+01a1e7be-a0b0-7580-b7ca-6ce4d9ca0853
+01a1e8b1-b515-73f1-8717-313948ebf79b
+01a1e8dd-fef3-7483-935a-e7199acf4d91
+01a1e8dd-fef3-7ee1-9c6b-f6bc16826e46
+01a1e8e0-852d-7251-9b76-36e83a06ed9c
+01a1e8e0-852d-72c1-bf6e-e088ff43bbe6
+01a1e8e0-852d-77f3-a0e4-949ba15a2086
+01a1e8e0-852d-7880-b7d3-ef9b745a9aab
+01a1e8e0-852d-7dc0-8e30-70a1eb17373c
+01a1e8e0-852d-7ef2-87f5-87366c9177c3
+01a1e8e1-9945-79c2-8367-b12288cf49d0
+01a1e8e1-a8e6-7682-9744-23775b4c2765
+01a1e8e1-b8bd-78f0-822e-b7d415372157
+01a1e8e1-d047-7210-9692-2d933ad885ee
+01a1e8e1-d047-7e31-adf5-bff8c3ae5d23
+01a1e8ea-c70d-72c3-960e-a8070f5507e6
+01a1e943-b68a-7450-8105-482cfa44ec13
+01a1ed58-d6db-7be2-9e11-f35684fbf5ca
+01a1ef0e-dd7c-7053-9339-e4878e5829d0
+01a1f1de-37c2-77d1-a3dc-8d062c952677
+01a1f22e-db62-74d0-8a41-08a0719fa9d8
+01a1f246-feed-7b80-af85-5c98ea462b14
+01a1f2b1-518d-70f3-bb9b-34e4b99a0aca
+01a1f2b1-518d-76f3-b6f9-f953bdb9ba3f
+01a1f2b1-518d-7a00-914b-b37c974048fe
+01a1f2eb-be50-7491-b07e-666307e22f82
+01a1f311-965f-7bf0-b157-9ccae2617693
+01a1f336-103a-7c61-9449-0ab22daef39c
+01a20682-b7ee-7f31-8ac5-8270a05125ef
+01a20682-b7ef-7320-b1ca-2c77534cc6c0
+01a20682-b7ef-75b1-958c-8592eeaa6d90
+01a20682-b7ef-7fe1-82ee-385247d73a71
+01a20682-b7f0-7f11-a665-c2e5ef9e541e
+01a20682-b7f1-7f53-bf96-0a2defdcdcfd
+01a20682-b7f5-7480-8600-3cb136ccc12b
+01a20684-5adc-74a3-837a-1ec0eba88c73
+01a20684-5adc-7720-8b31-df324c7738bf
+01a20684-5adc-7922-b597-23f1eb4bb6e2
+01a20684-5add-7280-a481-c14378f72494
+01a206a0-2f21-7302-8934-ca44b2ddcd2f
+01a206a0-2f21-74f1-9def-b2d287cd4e36
+01a206a0-2f21-7592-b72e-c8e70378cf7f
+01a206a0-2f21-7930-8ba2-6dfb5f313414
+01a206a0-2f21-7ab3-848c-d37ff473d0ef
+01a206a0-2f21-7cd0-bf8e-a9fd2a4e58ec
+01a206a0-2f21-7ef1-8ae1-e2ce2005f07d
+01a206a1-9a77-7031-9096-c76ce8997c84
+01a206a8-e544-79f3-8a62-c40168e78d03
+01a206a8-e545-7111-9b71-4ad59fd098b5
+01a206a8-e545-7660-b682-608fbbd0ba04
+01a206a8-e545-7763-b29d-a1de4d7efa3f
+01a206a8-e545-7c11-b867-d65271fefe62
+01a206a8-e545-7e81-92e5-7ea608ed3cc9
+01a206a8-e546-7fa2-86b1-2ef72a6ca2ca
+01a206a8-e547-7732-8d6a-206ffca97f36
+01a20702-0cc8-75d2-aa86-38de1cbb32be
+01a20702-0cc8-79f3-8921-4b5df7bb9109
+01a20707-f7ca-7703-b93e-e76b17ab305e
+01a20724-e8d9-73a0-a15f-7e4656c55071
+01a20724-e8d9-73a2-a858-999a7e64dc39
+01a20724-e8d9-7941-a08a-eaa77b6bb7a2
+01a2072d-1a32-71e0-ae8b-ae9b1279c2e8
+01a2072d-1a32-75b2-9947-aaeb62decefb
+01a2072d-1a32-76d2-846b-c12613c60f1a
+01a20736-a386-77b2-855f-b37bb7d1dd41
+01a20736-a386-7dc2-a257-879846835d7d
+01a20799-454d-7aa1-957b-6b84c2be0ccf
+01a207bf-a9c7-7143-ac76-04ac8e25d417
+01a207bf-a9c7-7242-833c-bd7db5c24c08
+01a207bf-a9c7-72c1-b15a-37a5274a1944
+01a207bf-a9c7-78d0-8e58-45c64061d5f0
+01a207bf-a9c7-7913-bc4b-1c739153bdd8
+01a207c8-c8e0-7051-afab-a665eb39c49d
+01a207c8-c8e0-74a2-9119-528d47a672f7
+01a207c8-c8e0-74f3-a5c2-7523e7ab936d
+01a207c9-b3c5-7c61-8bd9-45013645886a
+01a207c9-c33f-76d0-b4cf-e2a07288afe3
+01a207ce-6633-7422-a000-4010df44c976
+01a207cf-2aa6-74e0-8db4-3d55ae810be5
+01a207cf-51f5-7963-8c07-a82c9a7a5384
+01a207d3-0111-7442-9ffb-943fac1bdc74
+01a207d3-106c-7962-bed4-ad17a6017672
+01a207d7-dabf-72d3-bb94-1bab265c978c
+01a207d8-b672-75a0-befe-222d289a28b4
+01a207d8-d5d6-72e2-b0db-a1f84d968d3a
+01a207d8-d5d6-7a02-b4d9-00ece3fd7fcc
+01a207d9-9289-7181-bc37-2023fb148342
+01a207d9-e151-77f1-8272-0473c60a278a
+01a207da-2fc1-79f0-9311-720eaa56fa6a
+01a207da-e48b-7c33-b927-4bf7e73d1417
+01a207dd-78b7-7123-bacb-955c24e1870c
+01a207dd-8876-7df3-b008-02395e08075c
+01a207dd-8fec-7231-9ef0-36518aea4a04
+01a207de-8bd4-77b0-a113-c95380e5be65
+01a207de-c367-7d62-81b2-d8760c1d9af7
+01a207e2-0b25-7a92-b477-7a7a9e35024f
+01a207e2-2a38-7c72-b250-657b03be8bf5
+01a207e2-2a38-7d90-99ed-0b7450509441
+01a207e4-9d11-76c1-ae80-ccd2bcd44a02
+01a207e4-9d11-7f53-beb9-0b4eec2ae8e0
+01a207e5-49e5-7a03-983b-a341a950ca5b
+01a207e5-6111-7f03-b5ce-90450016019a
+01a207ec-d132-7903-8b0b-e9d8c11d84a4
+01a207ec-d132-7d51-908c-819d7c64d82c
+01a207ec-d132-7e22-bca9-f603166b57a8
+01a207ee-a8e7-7721-be03-0808b1171d87
+01a207ee-b05f-73e0-bd17-cb9997d2be5c
+01a207ef-e714-7053-98db-1044106db3f3
+01a207ef-e714-7711-ba45-713bb894b420
+01a207ef-e714-7fb1-9d33-570556b03caf
+01a207f0-d233-7183-acd7-7f74e972430d
+01a207f0-d9a9-7e22-a1a6-93c16b6f1a72
+01a207f0-f148-74b0-87a8-64452ae0e2da
+01a207f1-cd92-7ef3-88ed-6cfb8efca60a
+01a207f2-1416-7f62-a494-fe938160a298
+01a207f2-6bb9-78c2-940f-881078ac2978
+01a207f3-9c75-7dc3-af77-34c505ace3d6
+01a207f5-5b0a-76a2-82b3-72b12d48222e
+01a207f5-5c20-7000-8302-2644187e9821
+01a207f5-8349-7b11-816e-43d8c1f07ff4
+01a207f5-aace-78b1-a44e-770346522d59
+01a207f6-ceab-79d1-894a-7b15ebd3020f
+01a207f6-ceab-7ae3-8c39-b738cdf1d0b2
+01a207f7-c22b-7443-96b8-140972997173
+01a207f8-66fa-7d21-acbc-2fd2d03a140d
+01a207f9-03f9-7632-8409-1e2fdf24e23b
+01a207f9-a0fa-7b92-9dc3-c938da8c57b2
+01a207f9-f514-7a83-b3e9-a7606a5a421d
+01a207f9-f606-7362-9a33-31a5111f23af
+01a207fa-1d72-72a0-a4ed-313d97310fd9
+01a207fa-bac2-7ca1-9019-482fac14291d
+01a207fb-6106-7460-ae1d-78b9990511f4
+01a207fb-d53f-7bb3-b517-a6de8b9b15a2
+01a207fb-ebe1-79f1-8075-92fe66241ff6
+01a207fc-23d9-7580-a2d1-ec811746f981
+01a207fc-93c6-7d21-b342-945e844f5ee6
+01a207fd-05d0-7002-b3cc-832e4b5524d7
+01a207fd-05d0-7c93-a33c-83b4a39ee757
+01a207fd-b39c-73b3-afd6-b760d555ac69
+01a207fd-fafd-7f71-a1b6-3dcc89437ae2
+01a207fe-d758-7d03-a15f-4712048f1c8d
+01a207ff-54da-78f2-a60e-001be290781c
+01a20800-2111-7bd1-8503-849808db7853
+01a20800-3740-7080-896c-0dca3953719c
+01a20801-5cdb-7330-b80c-4bfa1fddd8e7
+01a20801-6277-7700-a38f-c307b0710e16
+01a20814-4bf7-74e1-bc2d-245f73e14bb0
+01a20814-4bf7-75a1-bcb1-90f27d2dd3d0
+01a20815-8dce-77b0-a42c-c6bd5fc6f409
+01a20815-9513-7042-af4e-835ccbfba8c0
+01a2081d-60f7-70e2-9dbb-92ab5bc69beb
+01a2081d-60f7-7230-946b-a334220438ca
+01a2081d-60f7-7762-8e03-69cc8daa215c
+01a2081e-2cae-7352-a8b6-72a360991330
+01a2081e-33e3-78e2-b62c-dfec68b41f43
+01a2081e-3b71-7a91-954c-96f1f21614cf
+01a2081f-0094-7a80-a42c-6a39a8fdb41c
+01a2081f-3f4f-7a42-9ceb-1ffefb79f61f
+01a2081f-56dd-7e02-8109-28386d8bb0df
+01a2081f-f430-72d1-aaa4-e89494a4da5f
+01a20820-1b22-77b0-87c6-ff487794dc8e
+01a20820-61e9-7420-98a7-57fbe3a95a07
+01a20820-e796-7cb0-9906-a42bb5448005
+01a20821-2e1c-7213-9d86-a8d0047d01e3
+01a20821-2e1c-7fe3-b88f-2d7f8538b3c3
+01a20824-5482-7a81-8d19-09be10088efe
+01a20824-5483-76d3-8420-e8c2c6abbe19
+01a20824-5484-72b2-bb45-501546468e3d
+01a20826-ac85-7750-8875-f9c6e2e09376
+01a20826-ac85-7942-9ef2-682a8d9a0fe3
+01a20826-ac85-7af3-8171-0c10cf147632
+01a20826-ac85-7d70-ae78-fd63377e1595
+01a20827-f5c4-7943-bb6e-95094dca450a
+01a20839-83bd-7130-8201-6e1c78484b2b
+01a20839-83bd-7151-a072-e6a3d7e0b168
+01a20839-83bd-7463-af24-625bcc7113f4
+01a20839-f90d-72b3-ba89-bb887927dcee
+01a20839-f90d-79a1-94a6-07909a981de2
+01a20839-f90d-7e61-b40c-e4c8f6015473
+01a2083a-fbe2-7d20-a266-b83478425216
+01a208a3-81e5-7052-bd6d-a8075ddee037
+01a20b18-d76f-7b83-83dd-4215df085a5b
+01a20b77-f2e4-7621-8407-108580874773
+01a20b77-f2e4-7ff3-a400-08f6888de877
+01a20b78-9f1f-7fb1-a1ab-8b22438bd88c
+01a20b79-da6d-7470-a19b-1b1ddfe57717
+01a20b7b-7381-7a32-82d4-77e1842938a9
+01a20b7b-7381-7b60-b2c9-c4789c45785b
+01a20b7c-3f5d-7612-8da3-578b4f35a481
+01a20b80-085b-71c2-a0f8-dcb90dbbbed0
+01a20b80-085c-7020-aaca-bbe15efea61e
+01a20b80-085c-7e11-acf2-950ca5032f7c
+01a20b80-dced-7442-9f3b-3aa3080f4846
+01a20b80-fbaa-74c3-af87-e66552af2e93
+01a20b81-69d2-7bb2-9202-6c3363f2f917
+01a20b81-ef45-7950-8879-65fa6921a9a5
+01a20b82-0ed7-7cf3-9acc-19a0b10c48a5
+01a20b82-1650-7511-8b9f-0337a3ad9bab
+01a20b83-0a25-7102-8e37-bc7f58dc001e
+01a20b83-197a-71d0-bc94-44a2c3fca9b5
+01a20b83-2174-7551-8866-371f8d10998e
+01a20b83-f601-72f2-84b2-de0895458c9f
+01a20b8f-df99-72d0-977e-ad8d6e84d889
+01a20b8f-df99-7a93-80a3-c78b4f206481
+01a20b8f-df99-7f33-a5db-d3e95e1807e4
+01a20b90-5203-71f2-b51c-078451d4d89b
+01a20b90-5203-7213-aa0c-3f386d439458
+01a20b90-5204-7402-90b2-af573d3366df
+01a20b90-a329-7a01-a910-0ae70bb87532
+01a20b90-f992-75f3-8990-a830e7d4e29d
+01a20b91-10e0-7b42-a3bf-cd98873bb859
+01a20b91-c5b3-7b70-97be-3f969f84d3f2
+01a20b97-a90e-72b3-90c5-9e4492fe205d
+01a20b97-a90f-73b2-ba7e-c5e8e495c5d5
+01a20bba-3881-70e0-a557-ea9a9486284c
+01a20bba-3881-7371-a8c4-59ef73d54132
+01a20bba-3881-7f82-aa25-86932618a4e3
+01a20bbb-431f-7391-90e7-6a757e744d7d
+01a20bbb-431f-7fd2-b119-dcd5ff3553a0
+01a20bbb-6230-76e2-bfec-fb11fa79d8ba
+01a20bbc-1e80-7f73-ad93-55156efd0886
+01a20bbc-35e9-7d91-a21b-6acbd5153243
+01a20bbc-45d1-7502-9b91-39a2fad6b115
+01a20bbd-0a87-7222-aba0-a01d1e585a6e
+01a20bbd-50a3-71e0-b8b5-e27b69a1fb96
+01a20bbd-50a3-7e51-a34a-8a1f22d2476f
+01a20bbd-e5d2-79f3-8f69-6d0eb27f1fbc
+01a20bc2-a02b-70d0-937e-7bc805f30dae
+01a20bc2-a02b-7361-b5f5-0310a826a474
+01a20bf1-35c1-79c2-a372-1953fe160b5d
+01a20bf1-35c1-7ab1-b450-1d07cc80993c
+01a20bf1-35c1-7e80-afac-88d2e264d282
+01a20bf2-309f-77b2-9433-e95ce93a6a2b
+01a20bf2-47c4-7f21-bcd7-676069f629f9
+01a20bf2-6f6b-7481-997b-e4489fe06bc9
+01a20bf3-2bc2-7b33-ad06-ea87ecde914f
+01a20bf3-62a2-7f70-8870-2a24cf7422e7
+01a20bf3-820b-76b3-b0d0-96f26f68f3cb
+01a20bf3-ffc0-77f0-96b4-1279b9e94a21
+01a20bf7-5e50-7772-ad18-d3d5bb30ba0d
+01a20bf7-5e50-7c10-8503-a9173b08a820
+01a20bf7-5e50-7ee1-8221-ac6d5b996d83
+01a20bf8-29dc-7ca0-b221-3d93f612e183
+01a20bf8-50d2-7491-a954-d32af0cdc7bc
+01a20bf8-50d2-7aa2-8fd4-20116cdafe87
+01a20bfb-c39b-7423-8eab-aa659cac8ceb
+01a20bfb-c39b-7cd1-b056-5ed0fc97d634
+01a20bfb-c39b-7e90-8ea5-43aaeb389aaf
+01a20bfc-8db4-71e1-bfc1-862dd681fc12
+01a20bfc-8f08-7dc3-93ee-e0ff752c64f5
+01a20bfc-ce34-7b50-97d1-d01d7af04562
+01a20bfc-fd99-7621-9f35-55b2cd57095a
+01a20bfd-7333-7593-a7aa-04601fc7e091
+01a20bfd-b28c-7bb1-9ff1-6bb1abe9edb1
+01a20bfe-2fc9-74d1-a2c6-e10c2b7de405
+01a20bfe-5724-76d1-8999-b40c2b7a57ca
+01a20bfe-a5bf-7473-b590-2deac135f531
+01a20bfe-dc83-7f33-9b3a-d3c10a30646d
+01a20bff-72ef-75e2-924b-77e3f6684f37
+01a20bff-815a-7590-9c51-5dd9a40e972f
+01a20bff-9109-7630-a7fa-77213d913fb2
+01a20c00-7669-7001-a978-9c92917e2d10
+01a20c00-7669-7863-a474-77905dbff1cf
+01a20c01-b434-70c3-a473-2392f1cdcef3
+01a20c03-1b7b-7411-b505-da9171834087
+01a20c06-3c20-7702-b8a5-93056ccb18f0
+01a20c06-3c20-7710-9289-8f01c2ac8505
+01a20c06-3c21-7751-adb8-b7fc55e8c54d
+01a20c07-37dd-79f0-a996-2aabf5541cd2
+01a20c07-4716-7f30-a4b1-88b2cb4525cc
+01a20c07-56a2-7e01-bb79-f4b549876093
+01a20c08-32b1-7112-95a1-6c966934f072
+01a20c08-41fd-70d3-a388-07d79ffe09d7
+01a20c08-520e-76e1-a056-4201443f253f
+01a20c08-f6f9-78e2-a16c-946396cfb4fa
+01a20c09-0628-7841-ba5e-c7543dfda736
+01a20c09-4574-7d11-ae35-cec46866b3e2
+01a20c0a-0a52-7643-8087-a019dcf225c0
+01a20c0a-11bd-72b0-84e2-5c6bbf08e96d
+01a20c0a-3913-79f3-a906-6ac6533acb46
+01a20c0a-ce21-7f81-b7d5-cae5c479686b
+01a20c0a-e59d-7980-8d85-948b706eddde
+01a20c0a-fd70-7563-a2b5-f6acf484b0ba
+01a20c0b-f6ad-7003-ac88-7e80f00f1dbf
+01a20c0b-f6ad-7280-9735-c789898cbae1
+01a20c0b-f6ad-7741-836e-3e92c2903aa7
+01a20c0c-dad2-7092-a04d-a849f860c969
+01a20c0c-dad2-7201-9d16-2775d3d9f7d9
+01a20c0d-09ba-7a12-98eb-1c9908fd5b69
+01a20c0d-c637-7460-aaaa-71a6312892b8
+01a20c0d-cdc2-7970-b1d8-e51f242e2c4e
+01a20c0d-dd9c-7022-9aa2-99e6efaadb1b
+01a20c0e-c1f2-7772-8595-f3dac22c403a
+01a20c0f-0873-7321-8542-b69000c89f3f
+01a20c0f-17e9-7122-8edc-18f2b43e1362
+01a20c0f-c50b-7252-9d83-19bf3a9e290f
+01a20c0f-d489-75b2-9478-6ca9b573c010
+01a20c10-13a8-74d2-a8db-90892f613ac1
+01a20c10-9190-7922-8830-cdf5a6551701
+01a20c10-a0bc-7e10-b9ca-9fcd925e6937
+01a20c11-175c-7cf3-a6b4-0b179b63cbd0
+01a20c11-a4c2-7bd0-be87-5ad3174466bb
+01a20c14-967e-7602-b087-f0178ea6b4a9
+01a20c14-967e-78c1-a108-dc3e9327d80b
+01a20c25-3569-70c1-8456-f62aae4ae89a
+01a20c25-3569-7603-87ca-0b21f6a26e43
+01a20c25-3569-7cb2-ac04-1d0161632f6c
+01a20c25-3569-7ed3-8509-7048b767e32d
+01a20c26-1889-78f0-bc29-0d92f1fa1d7a
+01a20c26-3fac-7653-b597-d91adb0d8905
+01a20c26-4f35-7f72-b141-2149bd8d7f8b
+01a20c26-5ef0-7441-bfba-d11d106f4680
+01a20c26-d538-7621-ab54-69008c12bd7c
+01a20c27-0428-7c23-8866-c9d7e5fffe4f
+01a20c27-3b40-7ff2-9fd2-94af30a0c9e9
+01a20c27-6a4b-7463-b54e-410a46542d6b
+01a20c28-b034-7003-8b4d-48c1a29b98f6
+01a20c2a-1230-7233-b259-57ceded9242f
+01a20c2a-1230-73e1-b501-d9ea3fc268f2
+01a20c2a-1230-7fd3-9f9d-7d2a634f9fa1
+01a20c2a-1231-70f2-9639-bf98761a7bd6
+01a20c2b-0dac-7802-92f3-df3ec648c7d8
+01a20c2b-0dac-7ab1-b060-c2a152c03924
+01a20c2b-1ce2-7a81-8b42-8b0aadc29f2e
+01a20c2b-24b1-7f80-83ba-12cdd50135df
+01a20c2b-f975-7523-a03f-981630c825d5
+01a20c2c-08b3-7ae1-8cb9-02af6442ceab
+01a20c2c-08b3-7ed0-ba20-30e0b74873f9
+01a20c2c-4f88-77d1-8349-1910d2f78c73
+01a20c2c-c54e-7210-8b34-890369cca146
+01a20c2c-c54e-7c12-b938-50f9b208fdcc
+01a20c2c-e456-74c3-9ee3-a6c64678b16a
+01a20c2d-917e-75e1-b6b0-43b9fc8e6237
+01a20c2d-a100-7593-8de2-cf7dbfa3619c
+01a20c2e-1743-7702-950f-33fe2b4ddcad
+01a20c2e-1ec3-7372-96f2-0926c47d1838
+01a20c33-4e17-73e0-8efd-c36a2f875259
+01a20c33-4e17-7890-80c9-e5836d4cbafb
+01a20c33-4e17-7f10-95b7-77e6f235996d
+01a20c33-4e17-7f81-a76e-648ed14b4d4c
+01a20c39-755e-7410-b3ec-1afca20c1069
+01a20c73-0dce-71b1-87f8-f19937b3d6cd
+01a20c73-0dce-73e3-abd9-50fbe2a69ddd
+01a20c73-0dce-74f1-bc73-191fc284e9ae
+01a20c73-0dce-7c72-a9cb-ad978df160a8
+01a20c73-0dce-7f70-93ce-a47b078847e6
+01a20c74-1f9e-7fd3-8000-f756d605aab7
+01a20c74-375a-79d3-8872-46484a6f0fb9
+01a20c74-fc3e-7bd0-9701-17b962f3cd41
+01a20c75-81dd-7e01-91b7-b67800f72f65
+01a21113-33f6-7130-a7e4-2e8549ae0fc8
+01a21113-33f6-72e3-83c6-15f322fb0823
+01a21113-33f6-76a2-8f2d-8141a3892efb
+01a21113-33f6-7711-9f0d-7016a0ce7d51
+01a21113-33f6-7c73-bcf1-4ff995e85572
+01a21113-33f6-7ce2-b932-bc002504b268
+01a21113-33f6-7dd1-81aa-e6a37612ab73
+01a21113-33f6-7fc1-8ec2-970e84a305f3
+01a21117-cde5-7610-a1bc-e2b66661b329
+01a2111a-5986-7470-aa37-fd8c3a6be7bb
+01a2111a-5c62-7c92-8834-604814cf4888
+01a2111a-605c-7453-bdab-aa5a04270833
+01a2111a-6448-7522-aabd-182f233ccb84
+01a2111a-6842-7051-83f1-2e792f289c6f
+01a2111a-6c51-7841-96c3-acb0ce037763
+01a2111a-7028-74e3-819b-bf6b6028fcff
+01a2111a-7455-7322-a748-2e7ceb3939a0
+01a2111a-77f6-7813-87e8-4b612a733f98
+01a2111a-7c45-7bd3-b3e0-23b3ec336ba8
+01a2111a-7ff9-79a0-b744-6ec56fc09240
+01a2111a-842c-7110-946a-c22a65100a86
+01a2111a-8824-72c1-b924-4ab0705f37e8
+01a2111a-8c11-7210-84c5-9e9531365e7f
+01a2111a-8f9e-7c90-9967-4f4d9c9f9a21
+01a2111a-938c-7030-b7de-f7c2e61e48ff
+01a2111a-982e-7472-8fd0-fafd7bad67f6
+01a2111a-9bd3-7d42-a410-e3d7cc278abe
+01a2111a-9fbc-7c72-a188-daa11fc35dd5
+01a2111a-a3b0-7493-a771-f843fe60df5a
+01a2111a-a7a1-7d93-9754-d1a4db2e73bf
+01a2111a-ab68-7621-b2b0-ffa558cedd08
+01a2111a-af29-7622-b58d-f18fb32c73d3
+01a2111f-2b99-7dd1-a54f-1819ae3c45d7
+01a2113a-5a09-7fc2-8a47-73f756770c3b
+01a2113a-5cbf-75e2-8162-c4e47495328c
+01a2113a-605d-7ba2-a3b0-42d8b2b80877
+01a2113a-642d-7f63-96e5-75628396059b
+01a2113a-687d-7360-84d9-0b813c4472c3
+01a2113a-6c69-77c1-898f-d5727d3f13a9
+01a2113a-707a-7db3-92a7-1da3756e93ab
+01a2113a-7465-7203-b849-1c329f4b86ec
+01a2113a-7870-70f1-b782-00002f2dd707
+01a2113a-7bfc-7271-aa0c-c3ec2ae0fc86
+01a2113a-8010-7fd1-acbb-a00351299af1
+01a2113a-83e0-7333-b681-d767f96829d6
+01a2113a-87a4-7ae2-a2ed-239b7f7ff728
+01a2113a-8b8f-79a3-99ef-935142a56e01
+01a2113a-9006-7f81-b1bc-3a6e343ac7bf
+01a2113a-93a9-7d60-8054-bb4bba7ac394
+01a2113a-9784-7182-8688-772aa0bb0744
+01a2113a-9b7a-7630-abd4-fad7c09a900f
+01a2113a-9fc1-70f1-8bd9-b183eb990985
+01a2113a-a354-7862-9068-a35fded78391
+01a2113a-a72e-7593-b726-7dc00d9dde95
+01a2113a-ab28-79e1-8d44-7e59120f503e
+01a2113d-02ac-74e2-93fe-c0095deabb56
+01a211ae-42ad-7363-bd18-5b2cc64d7731
+01a211ae-42ad-7a61-8bac-2acc855d8186
+01a211b2-e560-7b61-985d-f62e8574c908
+01a211b4-f55c-7430-95c6-a85b2723ab4b
+01a211b4-f55c-7940-a120-bb9f8b275e82
+01a211b6-6295-7210-bb26-4e841b326b84
+01a211bd-88b0-7211-9b5a-c241767222f7
+01a211bd-88b0-7312-a73b-6a64ff433fb3
+01a211bd-88b0-7843-9696-a5caecbdacf0
+01a211bd-88b0-78e2-a58d-32afab3360d9
+01a211c0-8258-7bc3-a649-abd8eb21218b
+01a211c5-1cb8-73a1-98da-bdf4ca206e03
+01a211c5-1cb8-75a2-bbef-2bcaa547fc1d
+01a211c5-1cb8-7643-b8d1-9204843e935a
+01a211c5-1cb8-7970-92b2-8da942e44e20
+01a211c5-1cb8-7e40-94c5-2ab6285e7cd2
+01a211cb-6a05-7203-aa67-6003b8ac3462
+01a211cb-6a05-7bc0-b969-9a8acb305c7f
+01a211cb-6a05-7ed3-a3af-1a399c15fdf2
+01a211cb-6a06-7b91-8b0d-91622217da17
+01a211cb-6a07-77f0-ac5f-4524fd0b73fd
+01a211d5-24e3-70f1-9e79-b633db1462db
+01a211db-8b45-7290-9568-c79ffa6b2e7e
+01a211db-8b45-7a00-abf4-412c27168475
+01a211db-8b45-7ec0-a77d-faa5db81fcd0
+01a211e9-0acb-7172-86b0-c5e1b2365519
+01a211e9-0acb-7833-87e2-ada82ad019bb
+01a211e9-0acb-7c82-a9cd-4c8b25a50cfa
+01a211ea-7b6d-7140-b2a5-91016f7cb1c3
+01a211ea-7b6d-7f42-99af-81fe89896b62
+01a211ef-15bd-7ef0-8c53-a43e930f7ce2
+01a21217-b7e4-77c1-9c59-5b8d6dca6010
+01a21217-b7e4-7aa3-a575-87c31eeeaa26
+01a21399-ea2f-7bf3-b0c5-fc232cbe6d80
+01a21399-ea2f-7d71-8fb3-0c352c53d8b9
+01a21399-ea2f-7f53-8a4c-370e66fc2bee
+01a21399-ea30-7890-9e02-29e4e21dfbef
+01a215e1-c04a-7401-810c-50169cf9c54e
+01a215e2-ee94-7171-9f58-485d597fef52
+01a215e2-ee95-74d0-8523-688fbe2420a7
+01a215e2-ee95-7b90-9c38-cd2ad46b3bed
+01a215e3-a2dd-7e02-bec7-776186b460e3
+01a215e4-01e4-7a90-be09-ecaa7da7935f
+01a21631-45d0-77f1-a42b-b03c0e298f6a
+01a21631-45d0-7a02-bec7-081b50255715
+01a21638-cf9c-7910-99e5-f2a0c0652242
+01a21638-cf9c-7e40-937a-dae1bc8033cc
+01a21667-e2cb-7150-b583-0078ec52d940
+01a21667-e2cb-71b3-b5f5-93e8bceb265f
+01a21667-e2cb-7f30-a1ac-55e790383542
+01a21669-3388-77c3-bf2c-e407f5ccecb2
+01a21669-6a1d-7b33-aa77-35440fa43632
+01a21669-8185-7c52-a1d9-eaade07e7a5d
+01a2166e-78b0-7420-b63d-82faea247f5b
+01a2166e-78b0-7961-a82c-729d7d9bef72
+01a2166e-78b0-7c43-b475-ff51d4b17876
+01a2166f-a9a4-7fc0-83f6-fc67a95c670f
+01a2166f-d889-7d81-9347-c9524a3696fc
+01a21670-0768-7923-ad6a-3ff5332cc59b
+01a21673-cb1b-7340-b0fc-391f36c7e359
+01a21673-cb1b-7d43-824c-35a00d074f1d
+01a21673-cb1d-77a0-bf4c-b06d9dcd9319
+01a21675-1bc9-7200-a438-0ced46423ac4
+01a21675-efed-78a3-baf7-a54eccc833cc
+01a2167c-e30f-7df1-b724-a7afb34ccf5b
+01a21685-eeef-7280-934c-7a6ea5ccfbb7
+01a21685-eeef-7c51-aa34-6a6153db9248
+01a21685-eef0-7f73-87b4-4c43c8ce3644
+01a21686-fe3e-71f0-aa4d-18e087e12ff5
+01a21687-38a8-7352-8937-0547c73797f5
+01a21687-67ab-7ff1-9d2a-4b400ef08a39
+01a21688-e0fb-72b3-83ba-5cfaebbd0f40
+01a21688-f09e-7f21-9ff0-b7bf65aa98bb
+01a2168a-8967-7082-bd0b-4f4c7c176450
+01a216c5-c1d6-72d0-8f4e-fd9db44e6283
+01a216c8-d523-7f61-b23a-7c47776ad4ce
+01a216cb-1c81-7cb3-b523-42c4262294b4
+01a216cc-e76f-7141-8c21-4be80bce3fc5
+01a216cc-e76f-7360-a928-001a111a7820
+01a22aba-e034-7a51-bf18-3d77bccac0fc
+01a22aba-e034-7da2-9ed0-dce1b12812c1
+01a22aba-e034-7e50-bd68-95149f8a52cf
+01a22af3-de7d-7130-b936-c4d344076e01
+01a22af3-de7d-75a3-b7f7-ad52798c5474
+01a22af3-de7d-7950-84ca-e3fbd0eca5ce
+01a23202-5cb7-7bf0-baf2-90113b6d379b
+
+exec
+/bin/zsh -lc "python - <<'PY'
+from PIL import Image
+from collections import Counter
+im=Image.open('/Users/neha/rio/web/assets/turn_side.png')
+print(im.size, im.mode)
+print(Counter(im.getchannel('A').getdata()).most_common(12))
+print(im.getpixel((0,0)))
+PY
+rg --files /Users/neha/rio /Users/neha/.codex -g '*sharp*/package.json' -g '*pngjs*/package.json' -g 'AGENTS.md' 2>/dev/null | head -30" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+zsh:1: command not found: python
+/Users/neha/.codex/visualizations/2026/10/16/01a14469-2bd1-71f3-8f0d-daae914f4691/user-activity-report/AGENTS.md
+/Users/neha/.codex/visualizations/2026/11/02/01a19a5b-ed5c-7b92-8066-2c2f15839fb6/wooqer-frontline/AGENTS.md
+/Users/neha/.codex/plugins/cache/openai-curated-remote/data-analytics/1.2.3-winfix.1/AGENTS.md
+/Users/neha/.codex/plugins/cache/openai-curated-remote/vercel/0.54.1/skills/react-best-practices/AGENTS.md
+/Users/neha/.codex/plugins/cache/openai-curated-remote/data-analytics/1.2.3-winfix.1/output_formats/html/templates/AGENTS.md
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+from collections import Counter
+im=Image.open('/Users/neha/rio/web/assets/turn_side.png')
+print(im.size, im.mode)
+print(Counter(im.getchannel('A').getdata()).most_common(12))
+print(im.getpixel((0,0)))
+PY
+rg --files --hidden --no-ignore /Users/neha/.local /Users/neha/rio /Users/neha/.codex -g '**/sharp/package.json' -g '**/pngjs/package.json' 2>/dev/null | head -20" in /Users/neha/rio/art-src/gen
+ succeeded in 104ms:
+(527, 431) RGBA
+[(0, 119613), (255, 103899), (252, 106), (253, 100), (250, 82), (247, 71), (245, 68), (249, 67), (246, 60), (243, 57), (238, 56), (239, 56)]
+(100, 65, 48, 0)
+/Users/neha/.codex/visualizations/2026/11/10/01a1c533-80e0-7b63-8e1f-c7a689b63d31/work-journal/node_modules/.pnpm/sharp@0.35.4_@types+node@22.19.19/node_modules/sharp/package.json
+/Users/neha/.codex/visualizations/2026/11/10/01a1c533-80e0-7b63-8e1f-c7a689b63d31/work-journal/node_modules/.pnpm/sharp@0.34.5/node_modules/sharp/package.json
+
+exec
+/bin/zsh -lc "mkdir -p /Users/neha/rio/art-src/gen/.turn_side_work
+cat > /Users/neha/rio/art-src/gen/.turn_side_work/inspect.cjs <<'JS'
+const sharp=require('/Users/neha/.codex/visualizations/2026/11/10/01a1c533-80e0-7b63-8e1f-c7a689b63d31/work-journal/node_modules/.pnpm/sharp@0.34.5/node_modules/sharp');
+(async()=>{await sharp('/Users/neha/rio/web/assets/turn_side.png').flatten({background:'#808080'}).extract({left:0,top:150,width:220,height:240}).resize(660,720).png().toFile('/Users/neha/rio/art-src/gen/.turn_side_work/rump_preview.png');})();
+JS
+node /Users/neha/rio/art-src/gen/.turn_side_work/inspect.cjs" in /Users/neha/rio/art-src/gen
+ succeeded in 62ms:
+codex
+The source already has real transparency; the brown shapes are hidden RGB data in transparent pixels. I’ll preserve that alpha and copy the untouched body pixels directly from the source, using the generated edit only around the tail and rump.
+exec
+/bin/zsh -lc "cat > /Users/neha/rio/art-src/gen/.turn_side_work/grid.cjs <<'JS'
+const sharp=require('/Users/neha/.codex/visualizations/2026/11/10/01a1c533-80e0-7b63-8e1f-c7a689b63d31/work-journal/node_modules/.pnpm/sharp@0.34.5/node_modules/sharp');
+(async()=>{let s='<svg width=\"160\" height=\"240\">';for(let x=0;x<160;x+=20)s+="'`<path d="M${x} 0V240" stroke="red" opacity=".35" stroke-width=".4"/><text x="${x+1}" y="10" font-size="6" fill="red">${x}</text>`;for(let y=0;y<240;y+=20)s+=`<path d="M0 ${y}H160" stroke="red" opacity=".35" stroke-width=".4"/><text x="1" y="${y+7}" font-size="6" fill="red">${y+150}</text>`;s+='"'</svg>';await sharp('/Users/neha/rio/web/assets/turn_side.png').flatten({background:'#888888'}).extract({left:0,top:150,width:160,height:240}).composite([{input:Buffer.from(s)}]).png().toBuffer().then(b=>sharp(b).resize(640,960).toFile('/Users/neha/rio/art-src/gen/.turn_side_work/grid.png'));})();
+JS
+node /Users/neha/rio/art-src/gen/.turn_side_work/grid.cjs" in /Users/neha/rio/art-src/gen
+ succeeded in 61ms:
+exec
+/bin/zsh -lc "cat > /Users/neha/rio/art-src/gen/.turn_side_work/prepare.cjs <<'JS'
+const sharp=require('/Users/neha/.codex/visualizations/2026/11/10/01a1c533-80e0-7b63-8e1f-c7a689b63d31/work-journal/node_modules/.pnpm/sharp@0.34.5/node_modules/sharp');
+(async()=>{const p='/Users/neha/.codex/generated_images/01a23b29-a1b0-7b13-a8ab-b34414f3944f/exec-b50056e2-f2dd-4ed7-9332-431d77b63887.png';console.log(await sharp(p).metadata());await sharp(p).resize(527,431,{fit:'fill'}).toFile('/Users/neha/rio/art-src/gen/.turn_side_work/body_generated.png');await sharp(p).resize(527,431,{fit:'fill'}).flatten({background:'#888888'}).png().toBuffer().then(b=>sharp(b).extract({left:0,top:140,width:170,height:240}).resize(510,720).toFile('/Users/neha/rio/art-src/gen/.turn_side_work/generated_rump.png'));})();
+JS
+node /Users/neha/rio/art-src/gen/.turn_side_work/prepare.cjs" in /Users/neha/rio/art-src/gen
+ succeeded in 29ms:
+{
+  format: 'png',
+  width: 1387,
+  height: 1134,
+  space: 'srgb',
+  channels: 4,
+  depth: 'uchar',
+  density: 72,
+  isProgressive: false,
+  isPalette: false,
+  bitsPerSample: 8,
+  hasProfile: false,
+  hasAlpha: true,
+  autoOrient: { width: 1387, height: 1134 }
+}
+
+codex
+The tail-free rump is ready. I’m blending that small patch into the original body and extracting the tail from the source pixels, with extra fur at the root for rotation. Then I’ll check both 527 × 431 files for transparency and unintended pixel changes.
+exec
+/bin/zsh -lc "cat > /Users/neha/rio/art-src/gen/.turn_side_work/layers.cjs <<'JS'
+const fs=require('fs');
+const sharp=require('/Users/neha/.codex/visualizations/2026/11/10/01a1c533-80e0-7b63-8e1f-c7a689b63d31/work-journal/node_modules/.pnpm/sharp@0.34.5/node_modules/sharp');
+const dir='/Users/neha/rio/art-src/gen',w=527,h=431;
+async function mask(path,blur=0){let s=sharp(Buffer.from("'`<svg width="${w}" height="${h}"><path d="${path}" fill="white"/></svg>`));if(blur)s=s.blur(blur);return (await s.ensureAlpha().raw().toBuffer());}
+(async()=>{
+const src=await sharp('"'/Users/neha/rio/web/assets/turn_side.png').ensureAlpha().raw().toBuffer();
+const gen=await sharp(dir+'/.turn_side_work/body_generated.png').ensureAlpha().raw().toBuffer();
+// The extraction follows the left edge of the overlapping hindquarter fur.
+const tailPath='M 0 192 L 65 185 Q 89 168 109 165 Q 123 168 123 180 Q 111 192 103 205 Q 93 218 89 234 L 88 240 Q 84 247 78 250 Q 79 254 88 259 Q 84 271 88 282 L 89 284 Q 85 296 80 304 L 86 305 L 86 310 L 88 313 L 82 318 Q 76 321 74 331 Q 65 344 55 350 L 50 356 L 53 369 L 0 379 Z';
+const tm=await mask(tailPath);
+const tail=Buffer.alloc(src.length);
+for(let i=0;i<src.length;i+=4){src.copy(tail,i,i,i+3);tail[i+3]=Math.round(src[i+3]*tm[i+3]/255);if("'!tail[i+3])tail.fill(0,i,i+4);}
+// Replace only the tail/rump region. The whole remaining canvas is copied byte for byte.
+const patchPath='"'M 0 174 L 76 174 Q 92 161 112 166 L 121 185 L 111 221 L 112 274 L 106 301 L 88 323 L 0 323 Z';
+const pm=await mask(patchPath,2.5);
+const body=Buffer.from(src);const edited=Buffer.alloc(w*h);
+for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+const i=(y*w+x)*4;let t=pm[i+3]/255;
+// Stop the new painted area at the original leg; fade the seam inside the fur.
+if(y>312)t*=Math.max(0,(326-y)/14);
+if(t>0){const a0=src[i+3]/255,a1=gen[i+3]/255,a=a0*(1-t)+a1*t;for(let c=0;c<3;c++)body[i+c]=a?Math.round((src[i+c]*a0*(1-t)+gen[i+c]*a1*t)/a):src[i+c];body[i+3]=Math.round(a*255);edited[y*w+x]=1;}
+// Remove the lower tail using its source silhouette, retaining the original leg contour.
+if(y>=312 && x<80){let bound=y<320?80:(y<333?76:73);if(x<bound && tm[i+3]>0){body[i+3]=Math.round(body[i+3]*(1-tm[i+3]/255));edited[y*w+x]=1;}}
+}
+await sharp(body,{raw:{width:w,height:h,channels:4}}).png().toFile(dir+'/turn_side_body.png');
+await sharp(tail,{raw:{width:w,height:h,channels:4}}).png().toFile(dir+'/turn_side_tail.png');
+let changedOutside=0,changed=0;for(let p=0;p<w*h;p++){let diff=false;for(let c=0;c<4;c++)if(body[p*4+c]"'!==src[p*4+c])diff=true;if(diff){changed++;if(!edited[p])changedOutside++;}}
+console.log({dimensions:[w,h],changedBodyPixels:changed,changedOutsideEditMask:changedOutside});
+fs.writeFileSync(dir+'"'/.turn_side_work/edit_mask.raw',edited);
+for(const [name,b] of [['body',body],['tail',tail]])await sharp(b,{raw:{width:w,height:h,channels:4}}).flatten({background:'#808080'}).png().toFile(dir+'/.turn_side_work/'+name+'_preview.png');
+const composite=await sharp(body,{raw:{width:w,height:h,channels:4}}).composite([{input:tail,raw:{width:w,height:h,channels:4}}]).flatten({background:'#808080'}).png().toBuffer();await sharp(composite).toFile(dir+'/.turn_side_work/combined_preview.png');
+})();
+JS
+node /Users/neha/rio/art-src/gen/.turn_side_work/layers.cjs" in /Users/neha/rio/art-src/gen
+ succeeded in 107ms:
+{
+  dimensions: [ 527, 431 ],
+  changedBodyPixels: 14397,
+  changedOutsideEditMask: 0
+}
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+p='/Users/neha/rio/art-src/gen/.turn_side_work/layers.cjs'
+s=open(p).read().replace(\"if(y>=312 && x<80){let bound=y<320?80:(y<333?76:73);if(x<bound && tm[i+3]>0){body[i+3]=Math.round(body[i+3]*(1-tm[i+3]/255));edited[y*w+x]=1;}}\", \"if(y>=318 && y<=368){let bound=y<328?82-(y-318)*0.6:(y<350?76:76-(y-350)*0.14);if(x<bound){body[i+3]=0;edited[y*w+x]=1;}}\")
+open(p,'w').write(s)
+PY
+node /Users/neha/rio/art-src/gen/.turn_side_work/layers.cjs" in /Users/neha/rio/art-src/gen
+ succeeded in 52ms:
+{
+  dimensions: [ 527, 431 ],
+  changedBodyPixels: 14537,
+  changedOutsideEditMask: 0
+}
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+p='/Users/neha/rio/art-src/gen/.turn_side_work/layers.cjs'
+s=open(p).read().replace(\"if(y>=318 && y<=368){let bound=y<328?82-(y-318)*0.6:\",\"if(y>=312 && y<=368){let bound=y<328?88-(y-312)*0.75:\")
+open(p,'w').write(s)
+PY
+node /Users/neha/rio/art-src/gen/.turn_side_work/layers.cjs" in /Users/neha/rio/art-src/gen
+ succeeded in 101ms:
+{
+  dimensions: [ 527, 431 ],
+  changedBodyPixels: 14537,
+  changedOutsideEditMask: 0
+}
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+import numpy as np
+from pathlib import Path
+p=Path('/Users/neha/rio/art-src/gen')
+s=np.array(Image.open('/Users/neha/rio/web/assets/turn_side.png'))
+b=np.array(Image.open(p/'turn_side_body.png'))
+t=np.array(Image.open(p/'turn_side_tail.png'))
+m=np.frombuffer((p/'.turn_side_work/edit_mask.raw').read_bytes(),dtype=np.uint8).reshape(431,527)
+d=np.any(s"'!=b,axis=2)
+y,x=np.where(d)
+print('"'Body change bounds:',(int(x.min()),int(y.min()),int(x.max()),int(y.max())))
+assert not np.any(d & (m==0))
+assert s.shape==b.shape==t.shape==(431,527,4)
+for name,a in [('body',b),('tail',t)]:
+ print(name, '527 x 431 RGBA;',int((a[:,:,3]==0).sum()),'fully transparent pixels;',int(((a[:,:,3]>0)&(a[:,:,3]<255)).sum()),'antialiased pixels')
+ assert np.any(a[:,:,3]==0) and np.any(a[:,:,3]==255)
+opaque=t[:,:,3]==255
+assert np.array_equal(t[opaque],s[opaque])
+print('PASS: saved body unchanged outside edit mask; opaque tail pixels match source exactly.')
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 31ms:
+Body change bounds: (0, 160, 122, 368)
+body 527 x 431 RGBA; 128629 fully transparent pixels; 8119 antialiased pixels
+tail 527 x 431 RGBA; 216017 fully transparent pixels; 851 antialiased pixels
+PASS: saved body unchanged outside edit mask; opaque tail pixels match source exactly.
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+p='/Users/neha/rio/art-src/gen/.turn_side_work/layers.cjs'
+s=open(p).read().replace('let t=pm[i+3]/255;','let t=pm[i+3]>=250?1:pm[i+3]/255;')
+open(p,'w').write(s)
+PY
+node /Users/neha/rio/art-src/gen/.turn_side_work/layers.cjs
+python3 - <<'PY'
+from PIL import Image
+import numpy as np
+from pathlib import Path
+p=Path('/Users/neha/rio/art-src/gen');s=np.array(Image.open('/Users/neha/rio/web/assets/turn_side.png')); b=np.array(Image.open(p/'turn_side_body.png'));t=np.array(Image.open(p/'turn_side_tail.png')); m=np.frombuffer((p/'.turn_side_work/edit_mask.raw').read_bytes(),dtype=np.uint8).reshape(431,527)
+assert s.shape==b.shape==t.shape==(431,527,4)
+assert not np.any(np.any(s"'!=b,axis=2)&(m==0))
+assert np.array_equal(t[t[:,:,3]==255],s[t[:,:,3]==255])
+for n,a in [('"'body',b),('tail',t)]:print(n, 'transparent:',int((a[:,:,3]==0).sum()), 'partial alpha:',int(((a[:,:,3]>0)&(a[:,:,3]<255)).sum()))
+print('Verified saved files, size, alpha, and preserved pixels.')
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 179ms:
+{
+  dimensions: [ 527, 431 ],
+  changedBodyPixels: 14537,
+  changedOutsideEditMask: 0
+}
+body transparent: 128645 partial alpha: 8103
+tail transparent: 216017 partial alpha: 851
+Verified saved files, size, alpha, and preserved pixels.
+
+exec
+/bin/zsh -lc "python3 - <<'PY'
+from PIL import Image
+from collections import Counter
+im=Image.open('/Users/neha/rio/art-src/gen/turn_side_body.png')
+g=Image.open('/Users/neha/rio/art-src/gen/.turn_side_work/body_generated.png')
+print('body samples',[(p,im.getpixel(p)) for p in [(20,280),(40,300),(60,250),(70,280),(0,200)]])
+print('gen samples',[(p,g.getpixel(p)) for p in [(20,280),(40,300),(60,250),(70,280),(0,200)]])
+print(Counter(im.getchannel('A').getdata()).most_common(10))
+PY" in /Users/neha/rio/art-src/gen
+ succeeded in 0ms:
+body samples [((20, 280), (200, 158, 121, 0)), ((40, 300), (240, 209, 172, 0)), ((60, 250), (250, 227, 198, 0)), ((70, 280), (220, 181, 141, 0)), ((0, 200), (102, 70, 55, 0))]
+gen samples [((20, 280), (0, 0, 0, 0)), ((40, 300), (0, 0, 0, 0)), ((60, 250), (0, 0, 0, 0)), ((70, 280), (0, 0, 0, 0)), ((0, 200), (0, 0, 0, 0))]
+[(0, 128645), (255, 90389), (253, 2587), (252, 1098), (254, 487), (250, 164), (251, 149), (249, 112), (247, 87), (1, 79)]
+
+codex
+Saved both **527 × 431 PNGs with real transparency**:
+
+- [Body layer](./turn_side_body.png)
+- [Tail layer](./turn_side_tail.png)
+
+Verified that body pixels outside the tail/rump edit are unchanged. The tail retains its original position with an extended root.
+tokens used
+37,913
+Saved both **527 × 431 PNGs with real transparency**:
+
+- [Body layer](./turn_side_body.png)
+- [Tail layer](./turn_side_tail.png)
+
+Verified that body pixels outside the tail/rump edit are unchanged. The tail retains its original position with an extended root.

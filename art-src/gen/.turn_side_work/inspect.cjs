@@ -1,0 +1,2 @@
+const sharp=require('/Users/neha/.codex/visualizations/2026/11/10/01a1c533-80e0-7b63-8e1f-c7a689b63d31/work-journal/node_modules/.pnpm/sharp@0.34.5/node_modules/sharp');
+(async()=>{await sharp('/Users/neha/rio/web/assets/turn_side.png').flatten({background:'#808080'}).extract({left:0,top:150,width:220,height:240}).resize(660,720).png().toFile('/Users/neha/rio/art-src/gen/.turn_side_work/rump_preview.png');})();
