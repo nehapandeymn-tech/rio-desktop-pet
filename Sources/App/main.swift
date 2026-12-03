@@ -87,7 +87,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             add("Pat", #selector(petRio)); add("Throw the ball", #selector(throwBall)); m.addItem(.separator())
             add("Ask for a walk", #selector(emote(_:)), "leash"); add("Chase a butterfly", #selector(emote(_:)), "butterfly"); add("Destroy a pillow", #selector(emote(_:)), "pillow"); add("Steal a window", #selector(emote(_:)), "steal")
             m.addItem(.separator()); add("Stand", #selector(emote(_:)), "stand"); add("Lie down", #selector(emote(_:)), "lie"); add("Nap", #selector(nap))
-            m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            m.popUp(positioning: m.items.last, at: NSEvent.mouseLocation, in: nil)      // opens upward from the pointer, so it sits above Rio
         case "save": if let x = b["x"] as? Double { d.set(x, forKey: "x") }
         case "window.pick": pickWindow(mouth: (b["mouth"] as? Double) ?? 130, room: (b["room"] as? Double) ?? 220)
         case "window.move": moveWindow(dx: (b["dx"] as? Double) ?? 0)
