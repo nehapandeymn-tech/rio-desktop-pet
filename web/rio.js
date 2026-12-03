@@ -21,7 +21,7 @@
     lie_wag: { k: 0.88, ax: .45, tail: [.68, 0, 1, .6] }, sleep: { k: 0.9, ax: .5 },
     pillow_bite: { k: 0.8, ax: .3, prop: [.76, .84] }, pillow_pull: { k: 0.8, ax: .3, prop: [.76, .86] },
     stand_up: { k: 0.92, ax: .5, tail: [0, 0, .32, .55], mouth: [.985, .12] }, tug_back: { k: 0.92, ax: .5, tail: [0, .05, .34, .6], mouth: [.985, .13] },
-    hop: { k: .86, ax: .5 }, butterfly: { ax: .5 },
+    butterfly: { ax: .5 },
   };
   const IMG = {};
   const EYES = window.RIO_EYES || {}, ANCH = window.RIO_ANCHORS || {}, ANIMS = window.RIO_ANIMS || {}, files = Object.keys(SPR).map(n => [n, n + '.png']);
@@ -211,7 +211,7 @@
           if (walkingNow) { walkingNow = false; setPose('turn_side', { fade: .12 }); }
           dog.z = 0; if (f.y < W.ground - 190 * S() * 2.4) setPose('stand_up', { fade: .18 }); else if (f.y > W.ground - 150 * S() * 2.4) setPose('turn_side', { fade: .18 });
           dog.wagTo = .9; dog.wagHz = 3;
-          if (phase === 'in' && !hopped && t > 4 && Math.abs(d) < 130 * S() * 2.4 && !W.reduced) { hopped = true; f.ty -= 90; yield* hop(22, .5, 'hop'); setPose('stand_up', { fade: .12 }); }
+          if (phase === 'in' && !hopped && t > 4 && Math.abs(d) < 130 * S() * 2.4 && !W.reduced) { hopped = true; f.ty -= 90; setPose('stand_up', { fade: .12 }); pop(.06); }      // it flits off just as he gets close; no jump
         }
         yield;
       }
