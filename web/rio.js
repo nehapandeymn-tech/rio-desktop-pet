@@ -291,6 +291,7 @@
       if (stolen && stolen.away && (W.t - stolen.at > CFG.steal.holdFor || winLost)) { yield* returnWindow(); continue; }
       const a = forced || brain.next({ hasWindow: hasWindow || !!props.fakeWin }); forced = null;
       brain.began(a); dog.breath = 1; yield* (ACT[a] || sit)();
+      if (a === 'butterfly' || a === 'steal' || a === 'stretch') { yield* settle('turn_side', { fade: .12 }); dog.wagTo = .8; dog.wagHz = 2.4; yield* idleFor(1.6); }      // stands a moment after doing something, then back to his sit
     }
   }
   // Something the person did. It runs now if Rio can be interrupted, otherwise right after what he is finishing.
